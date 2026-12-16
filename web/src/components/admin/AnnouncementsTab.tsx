@@ -101,7 +101,7 @@ const docLine = documentNo
 ? documentNo.includes('虛外字')
 ? documentNo
 : `虛外字第 ${documentNo} 號`
-: '虛外字第 N 號';
+: '虛外字第 YYYYMMDD-N 號';
 return [
 '',
 docLine,
@@ -588,7 +588,7 @@ Discord 預覽
 {discordPreview(draft, editing?.documentNo)}
 </pre>
 {!editing? (
-<p className="text-xs text-muted">文號（虛外字第 N 號）將於發布後自動產生。</p>
+<p className="text-xs text-muted">文號（虛外字第 YYYYMMDD-N 號）將於發布後自動產生。</p>
 ): null}
 {previewAttachments.length > 0? (
 <div className="flex flex-col gap-1.5">

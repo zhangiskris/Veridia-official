@@ -35,13 +35,15 @@ function wrap(
 }
 
 async function nextDocumentNo(prisma: PrismaClient): Promise<string> {
+  // 文號格式：虛外字第 YYYYMMDD-N 號（台北日期＋當日第 N 則）
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()).replace(/-/g, '');
   const rows = await prisma.announcement.findMany({ select: { documentNo: true } });
   let max = 0;
   for (const row of rows) {
-    const match = row.documentNo.match(/虛外字第\s*(\d+)\s*號/);
+    const match = row.documentNo.match(new RegExp(`虛外字第\\s*${today}-(\\d+)\\s*號`));
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `虛外字第 ${max + 1} 號`;
+  return `虛外字第 ${today}-${max + 1} 號`;
 }
 
 async function resolveChannelId(prisma: PrismaClient): Promise<string | null> {
