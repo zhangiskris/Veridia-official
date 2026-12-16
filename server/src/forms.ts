@@ -333,11 +333,12 @@ function rateLimited(req: Request, limit: number, windowMs: number): boolean {
 }
 
 const fileAnswerSchema = z.object({
-  key: z.string().min(1).max(500),
+  key: z.string().min(1).max(500).optional(),
   name: z.string().min(1).max(300),
-  size: z.number().int().min(0).max(50 * 1024 * 1024),
+  size: z.number().int().min(0).max(50 * 1024 * 1024).optional(),
   contentType: z.string().max(200).optional(),
-});
+  dataUrl: z.string().max(2_900_000).regex(/^data:image\/(png|jpeg|jpg|webp|gif);base64,/).optional(),
+}).refine((f) => Boolean(f.key) || Boolean(f.dataUrl), { message: 'missing file data' });
 
 const submitSchema = z.object({
   applicantName: z.string().min(1).max(200),
@@ -400,7 +401,7 @@ function validateAnswers(
       case 'files': {
         const parsed = z.array(fileAnswerSchema).max(10).safeParse(value);
         if (!parsed.success) return { error: `「${field.label}」附件格式錯誤` };
-        if (parsed.data.some((f) => !f.key.startsWith('uploads/'))) {
+        if (parsed.data.some((f) => f.key && !f.key.startsWith('uploads/'))) {
           return { error: `「${field.label}」附件無效` };
         }
         cleaned[field.key] = parsed.data;

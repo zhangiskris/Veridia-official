@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Info, Loader2, Send, Upload } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Info, Loader2, Send } from 'lucide-react';
 import { errorMessage, publicFormsApi, useForm, useUploadsConfigured, type SubmitResult } from '../lib/api';
 import { cn } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
@@ -20,7 +20,28 @@ function fieldKey(field: FormField): string {
   return field.key ?? field.name ?? field.label;
 }
 
-function FieldControl({ field, uploadsConfigured }: { field: FormField; uploadsConfigured: boolean }) {
+
+async function resizeImageToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  let quality = 0.85;
+  let url = canvas.toDataURL('image/jpeg', quality);
+  while (url.length > 2_800_000 && quality > 0.4) {
+    quality -= 0.15;
+    url = canvas.toDataURL('image/jpeg', quality);
+  }
+  if (url.length > 2_800_000) throw new Error(`附件「${file.name}」太大了，請換小一點的圖片。`);
+  return url;
+}
+
+function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean }) {
   const id = `field-${fieldKey(field)}`;
   const options = (field.options ?? []).map(optionParts);
 
@@ -102,27 +123,12 @@ function FieldControl({ field, uploadsConfigured }: { field: FormField; uploadsC
         </label>
       );
     case 'files':
-      if (!uploadsConfigured) {
-        return (
-          <div>
-            <div
-              className={cn(inputClass, 'flex items-center gap-2 border-dashed text-muted')}
-              aria-disabled="true"
-            >
-              <Upload className="size-4 shrink-0" aria-hidden />
-              <span>檔案上傳尚未開放</span>
-            </div>
-            <p className="mt-1.5 text-xs text-muted">
-              檔案儲存尚未設定，目前無法附加檔案；如需繳交附件，請先透過 Discord 客服聯繫。
-            </p>
-          </div>
-        );
-      }
       return (
         <input
           id={id}
           name={fieldKey(field)}
           type="file"
+          accept="image/*"
           multiple
           required={field.required}
           className={cn(inputClass, 'file:mr-3 file:rounded file:border-0 file:bg-neon/15 file:px-3 file:py-1 file:text-neon')}
@@ -195,26 +201,10 @@ export function FormDetailPage() {
           );
           if (files.length > 0) {
             const uploaded = [];
-            for (const file of files) {
-              const presigned = await publicFormsApi.presign({
-                formSlug: form.data.slug,
-                fieldKey: key,
-                fileName: file.name,
-                contentType: file.type || undefined,
-                size: file.size,
-              });
-              const put = await fetch(presigned.url, {
-                method: 'PUT',
-                body: file,
-                headers: file.type ? { 'Content-Type': file.type } : undefined,
-              });
-              if (!put.ok) throw new Error(`附件「${file.name}」上傳失敗，請稍後再試。`);
-              uploaded.push({
-                key: presigned.key,
-                name: file.name,
-                size: file.size,
-                contentType: file.type || undefined,
-              });
+            for (const file of files.slice(0, 5)) {
+              if (!file.type.startsWith('image/')) throw new Error(`附件「${file.name}」不是圖片，目前僅支援圖片上傳。`);
+              const dataUrl = await resizeImageToDataUrl(file);
+              uploaded.push({ name: file.name, size: file.size, contentType: 'image/jpeg', dataUrl });
             }
             answers[key] = uploaded;
           }

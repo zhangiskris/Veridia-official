@@ -416,9 +416,15 @@ export function SubmissionsTab() {
                 <dt className="text-muted">{fieldLabels.get(key) ?? key}</dt>
                 <dd className="mt-0.5 whitespace-pre-wrap">
                   {Array.isArray(value) && value.length > 0 &&
-                  typeof value[0] === 'object' && value[0] !== null && 'key' in (value[0] as object) ? (
+                  typeof value[0] === 'object' && value[0] !== null && ('key' in (value[0] as object) || 'dataUrl' in (value[0] as object)) ? (
                     <span className="flex flex-col gap-1.5">
-                      {(value as UploadedFileAnswer[]).map((file) => (
+                      {(value as (UploadedFileAnswer & { dataUrl?: string })[]).map((file) =>
+                        file.dataUrl ? (
+                          <span key={file.name} className="flex flex-col gap-1">
+                            <img src={file.dataUrl} alt={file.name} className="max-h-64 w-auto self-start rounded border border-line object-contain" />
+                            <span className="text-xs text-muted">{file.name}</span>
+                          </span>
+                        ) : (
                         <button
                           key={file.key}
                           className="inline-flex items-center gap-2 self-start rounded border border-line px-3 py-1.5 text-left hover:border-neon/60 hover:text-neon"
@@ -431,7 +437,8 @@ export function SubmissionsTab() {
                             {Math.round(file.size / 1024)} KB
                           </span>
                         </button>
-                      ))}
+                        ),
+                      )}
                     </span>
                   ) : (
                     answerText(value)
