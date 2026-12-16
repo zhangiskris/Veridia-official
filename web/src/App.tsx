@@ -9,6 +9,7 @@ import { CustomPagePage } from './pages/CustomPage';
 import { FormsPage } from './pages/Forms';
 import { FormDetailPage } from './pages/FormDetail';
 import { AdminPage } from './pages/Admin';
+import { SubmissionStatusPage } from './pages/SubmissionStatus';
 
 function NotFoundPage() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="p/:slug" element={<CustomPagePage />} />
         <Route path="forms" element={<FormsPage />} />
         <Route path="forms/:slug" element={<FormDetailPage />} />
+        <Route path="submissions/:id" element={<SubmissionStatusPage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

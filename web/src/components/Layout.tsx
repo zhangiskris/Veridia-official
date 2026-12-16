@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
-import { useSiteConfig } from '../lib/api';
+import { useNavPages, useSiteConfig } from '../lib/api';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 
-// TODO: dynamic custom pages in nav. Once the server exposes a page-list
-// endpoint (e.g. GET /api/pages returning [{ slug, title }]), fetch it with
-// react-query here and append { to: `/p/${slug}`, label: title } entries.
-// Skipped for now because that endpoint may not exist yet.
 const NAV_ITEMS = [
   { to: '/', label: '首頁', end: true },
   { to: '/wiki', label: '百科', end: false },
@@ -25,6 +21,15 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 
 export function Layout() {
   const { config } = useSiteConfig();
+  const navPages = useNavPages();
+  const navItems = [
+    ...NAV_ITEMS,
+    ...(navPages.data ?? []).map((page) => ({
+      to: `/p/${page.slug}`,
+      label: page.title,
+      end: false,
+    })),
+  ];
   const [open, setOpen] = useState(false);
   const location = useLocation();
 
@@ -42,7 +47,7 @@ export function Layout() {
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="主選單">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass}>
                 {item.label}
               </NavLink>
@@ -68,7 +73,7 @@ export function Layout() {
             key={location.pathname}
           >
             <ul className="flex flex-col">
-              {NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <li key={item.to}>
                   <NavLink
                     to={item.to}

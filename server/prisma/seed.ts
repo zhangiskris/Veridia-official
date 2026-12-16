@@ -135,6 +135,18 @@ const formTemplates: FormSeed[] = [
 ];
 
 async function main(): Promise<void> {
+  // First-administrator bootstrap. Seed is removed from the Render start
+  // command after Phase 5, so later role changes in the admin backend stick.
+  const adminIds = [...new Set(['1104030386335531058',
+    ...(process.env.ADMIN_DISCORD_ID ?? '').split(',').map((v) => v.trim()).filter(Boolean)])];
+  for (const discordId of adminIds) {
+    await prisma.user.upsert({
+      where: { discordId },
+      update: { role: 'admin' },
+      create: { discordId, discordName: discordId, role: 'admin' },
+    });
+  }
+
   await prisma.siteConfig.upsert({
     where: { id: 1 },
     update: {},

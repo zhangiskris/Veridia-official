@@ -160,6 +160,8 @@ model FormSubmission {
   // Status values (validated with Zod at the API layer): 待審核 | 審核中 | 已通過 | 已駁回
   status          String       @default("待審核")
   adminNote       String?
+  // SHA-256 hash of the submitter query token (raw token shown once).
+  queryTokenHash  String?      @unique
   submitterUserId String?
   submitter       User?        @relation(fields: [submitterUserId], references: [id], onDelete: SetNull)
   createdAt       DateTime     @default(now())

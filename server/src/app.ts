@@ -10,6 +10,19 @@ import { getPrisma } from './db';
 import { defaultSiteConfig } from './defaults';
 import { createAuthRouter } from './auth';
 import { createAdminAnnouncementsRouter } from './adminAnnouncements';
+import {
+  createAdminAlliesRouter,
+  createAdminMembersRouter,
+  createAdminPagesRouter,
+  createAdminSettingsRouter,
+  createAdminSymbolsRouter,
+  createAdminWikiRouter,
+} from './adminContent';
+import {
+  createAdminFormsRouter,
+  createAdminSubmissionsRouter,
+  createPublicFormsRouter,
+} from './forms';
 
 const slugSchema = z
   .string()
@@ -77,6 +90,15 @@ export function createApp(): Express {
 
   app.use('/api/auth', createAuthRouter());
   app.use('/api/admin/announcements', createAdminAnnouncementsRouter());
+  app.use('/api/admin/symbols', createAdminSymbolsRouter());
+  app.use('/api/admin/wiki', createAdminWikiRouter());
+  app.use('/api/admin/allies', createAdminAlliesRouter());
+  app.use('/api/admin/pages', createAdminPagesRouter());
+  app.use('/api/admin/settings', createAdminSettingsRouter());
+  app.use('/api/admin/members', createAdminMembersRouter());
+  app.use('/api/admin/forms', createAdminFormsRouter());
+  app.use('/api/admin/submissions', createAdminSubmissionsRouter());
+  app.use('/api', createPublicFormsRouter());
 
   app.get('/healthz', (_req: Request, res: Response) => {
     res.json({ ok: true });
@@ -140,6 +162,20 @@ export function createApp(): Express {
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       });
       res.json(allies);
+    }),
+  );
+
+  app.get(
+    '/api/pages',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const pages = await prisma.customPage.findMany({
+        where: { published: true, showInNav: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { slug: true, title: true },
+      });
+      res.json(pages);
     }),
   );
 

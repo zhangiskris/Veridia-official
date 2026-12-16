@@ -199,5 +199,85 @@ export interface FormTemplate {
   category?: string | null;
   description?: string | null;
   intro?: string | null;
+  nameField?: string | null;
+  discordField?: string | null;
   fields: FormField[];
+}
+
+/* ---- Phase 4-6 additions ---- */
+
+export interface NationalSymbolFull extends NationalSymbol {
+  sortOrder?: number;
+}
+
+export interface WikiEntryFull extends WikiEntry {
+  sortOrder?: number;
+}
+
+export interface DiplomaticRelationFull extends DiplomaticRelation {
+  sortOrder?: number;
+}
+
+export interface CustomPageFull extends CustomPage {
+  published?: boolean;
+  showInNav?: boolean;
+  sortOrder?: number;
+}
+
+export interface SiteConfigFull extends SiteConfig {
+  discordChannelId?: string | null;
+}
+
+export interface FormTemplateFull extends FormTemplate {
+  nameField?: string | null;
+  discordField?: string | null;
+  standalone?: boolean;
+  published?: boolean;
+  sortOrder?: number;
+  _count?: { submissions: number };
+}
+
+export const SUBMISSION_STATUSES = ['待審核', '審核中', '已通過', '已駁回'] as const;
+
+export interface UploadedFileAnswer {
+  key: string;
+  name: string;
+  size: number;
+  contentType?: string;
+}
+
+export interface FormSubmission {
+  id: string;
+  templateId: string;
+  formSlug: string;
+  applicantName: string;
+  discordHandle: string;
+  answers: Record<string, unknown>;
+  status: string;
+  adminNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  template?: { title: string; slug: string; fields: FormField[] };
+}
+
+export interface DiscordMemberRow {
+  id: string;
+  discordId: string;
+  displayName: string;
+  note?: string | null;
+  roleIds: string[];
+}
+
+export interface DiscordRoleRow {
+  id: string;
+  name: string;
+  description?: string | null;
+  color?: string | null;
+  permissions: string[];
+}
+
+export interface MembersResponse {
+  users: AdminUser[];
+  members: DiscordMemberRow[];
+  roles: DiscordRoleRow[];
 }

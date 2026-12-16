@@ -54,6 +54,16 @@ export async function resolvePermissions(prisma: PrismaClient, user: User): Prom
   return [...new Set(roles.flatMap((r) => r.permissions))];
 }
 
+/** Discord IDs promoted to role=admin when their User row is first created.
+ *  Bootstrap for the first administrator; afterwards role changes made in the
+ *  admin backend stick (login never re-promotes an existing row).
+ *  Override/extend via ADMIN_DISCORD_ID (comma-separated). */
+export function bootstrapAdminIds(): string[] {
+  const fromEnv = (process.env.ADMIN_DISCORD_ID ?? '')
+    .split(',').map((v) => v.trim()).filter(Boolean);
+  return [...new Set(['1104030386335531058', ...fromEnv])];
+}
+
 export function hasPermission(permissions: string[] | undefined, name: Permission): boolean {
   return Boolean(permissions && (permissions.includes('all') || permissions.includes(name)));
 }
@@ -103,6 +113,16 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
     req.permissions = await resolvePermissions(prisma, user);
     next();
   })().catch(next);
+}
+
+/** Resolves the session user without rejecting; null when logged out. */
+export async function verifySessionUser(req: Request): Promise<User | null> {
+  const session = verifySessionToken(parseCookies(req)[SESSION_COOKIE]);
+  if (!session) return null;
+  const prisma = getPrisma();
+  if (!prisma) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.uid } });
+  return user && user.discordId === session.discordId ? user : null;
 }
 
 export function requirePermission(name: Permission) {
@@ -215,6 +235,7 @@ export function createAuthRouter(): Router {
       const user = await prisma.user.upsert({
         where: { discordId: discordUser.id },
         create: {
+          role: bootstrapAdminIds().includes(discordUser.id) ? 'admin' : 'user',
           discordId: discordUser.id,
           discordName: discordUser.global_name || discordUser.username,
           avatar: discordUser.avatar ?? null,
@@ -317,7 +338,7 @@ export function createAuthRouter(): Router {
       const profile = await fetchDiscordUserByBot(discordId);
       const user = await prisma.user.upsert({
         where: { discordId },
-        create: { discordId, discordName: profile?.username ?? discordId, avatar: profile?.avatar ?? null },
+        create: { role: bootstrapAdminIds().includes(discordId) ? 'admin' : 'user', discordId, discordName: profile?.username ?? discordId, avatar: profile?.avatar ?? null },
         update: profile ? { discordName: profile.username, avatar: profile.avatar } : {},
       });
       if (!(await issueSession(res, user))) {

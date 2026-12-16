@@ -48,6 +48,83 @@ function asList<T>(payload: unknown): T[] {
   return [];
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Stale-while-revalidate cache for public data: render the last      */
+/* successful response from localStorage immediately, refetch in the  */
+/* background. First visit falls back to a small built-in snapshot.   */
+/* ------------------------------------------------------------------ */
+
+const CACHE_PREFIX = 'vdr-cache-v1:';
+
+function readCache<T>(key: string): T | undefined {
+  try {
+    const raw = window.localStorage.getItem(CACHE_PREFIX + key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeCache(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Quota exceeded (e.g. symbol data URIs) — cache is best-effort.
+  }
+}
+
+async function cachedFetch<T>(key: string, path: string): Promise<T> {
+  const data = await fetchJson<T>(path);
+  writeCache(key, data);
+  return data;
+}
+
+/** initialData from cache/snapshot, marked stale so it revalidates at once. */
+function swr<T>(key: string, snapshot: T) {
+  return {
+    initialData: () => readCache<T>(key) ?? snapshot,
+    initialDataUpdatedAt: 0,
+  };
+}
+
+const SNAPSHOT_ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: 'snapshot-1',
+    title: '虛境民主共和國官方網站啟用公告（範例）',
+    documentNo: '虛外字第 1 號',
+    category: '公告',
+    content: '本公告為範例資料。虛境民主共和國官方網站正式啟用，相關資訊將陸續公布於本站。',
+    publisher: '外交部',
+    pinned: true,
+  },
+];
+
+const SNAPSHOT_SYMBOLS: NationalSymbol[] = [
+  { id: 'snapshot-flag', name: '蒼藍旭日科技旗', category: '國旗', description: '蒼藍旭日科技旗，虛境民主共和國國旗。' },
+  { id: 'snapshot-emblem', name: '虛境民主共和國國徽', category: '國徽', description: '虛境民主共和國國徽。' },
+];
+
+const SNAPSHOT_WIKI: WikiEntry[] = [
+  {
+    id: 'snapshot-wiki',
+    title: '虛境民主共和國',
+    category: '國家概覽',
+    subtitle: 'Veridia',
+    summary: '虛境民主共和國（Veridia）為網路微國家。',
+    content: '虛境民主共和國（Veridia）為網路微國家，官方網站彙整公告、百科、邦交資訊與申請表單。',
+  },
+];
+
+const SNAPSHOT_FORMS: FormTemplate[] = [
+  { id: 'snapshot-citizen', slug: 'citizen', title: '公民申請', category: '公民事務', description: '申請成為虛境民主共和國公民。', fields: [] },
+  { id: 'snapshot-nationality', slug: 'nationality', title: '國籍申請', category: '公民事務', description: '申請取得或變更虛境民主共和國國籍。', fields: [] },
+  { id: 'snapshot-diplomacy', slug: 'diplomacy', title: '外交建交申請', category: '外交事務', description: '其他國家或組織申請與虛境民主共和國建立外交關係。', fields: [] },
+  { id: 'snapshot-passport', slug: 'passport', title: '護照申請', category: '公民事務', description: '公民申請核發虛境民主共和國護照。', fields: [] },
+  { id: 'snapshot-official', slug: 'official', title: '官員任職申請', category: '人事事務', description: '申請擔任政府部門或機關職務。', fields: [] },
+  { id: 'snapshot-feedback', slug: 'feedback', title: '意見陳情', category: '陳情', description: '向政府提出意見、建議或陳情。', fields: [] },
+];
+
 const queryOptions = {
   retry: 1,
   staleTime: 60_000,
@@ -56,8 +133,9 @@ const queryOptions = {
 export function useSiteConfig() {
   const query = useQuery({
     queryKey: ['site-config'],
-    queryFn: () => fetchJson<SiteConfig>('/api/site-config'),
+    queryFn: () => cachedFetch<SiteConfig>('site-config', '/api/site-config'),
     ...queryOptions,
+    ...swr<SiteConfig>('site-config', FALLBACK_CONFIG),
   });
   return { ...query, config: query.data ?? FALLBACK_CONFIG, isFallback: !query.data };
 }
@@ -65,8 +143,10 @@ export function useSiteConfig() {
 export function useAnnouncements() {
   const query = useQuery({
     queryKey: ['announcements'],
-    queryFn: async () => asList<Announcement>(await fetchJson('/api/announcements')),
+    queryFn: async () =>
+      asList<Announcement>(await cachedFetch('announcements', '/api/announcements')),
     ...queryOptions,
+    ...swr<Announcement[]>('announcements', SNAPSHOT_ANNOUNCEMENTS),
   });
   return { ...query, items: query.data ?? [] };
 }
@@ -74,8 +154,10 @@ export function useAnnouncements() {
 export function useSymbols() {
   const query = useQuery({
     queryKey: ['symbols'],
-    queryFn: async () => asList<NationalSymbol>(await fetchJson('/api/symbols')),
+    queryFn: async () =>
+      asList<NationalSymbol>(await cachedFetch('symbols', '/api/symbols')),
     ...queryOptions,
+    ...swr<NationalSymbol[]>('symbols', SNAPSHOT_SYMBOLS),
   });
   return { ...query, items: query.data ?? [] };
 }
@@ -83,8 +165,9 @@ export function useSymbols() {
 export function useWiki() {
   const query = useQuery({
     queryKey: ['wiki'],
-    queryFn: async () => asList<WikiEntry>(await fetchJson('/api/wiki')),
+    queryFn: async () => asList<WikiEntry>(await cachedFetch('wiki', '/api/wiki')),
     ...queryOptions,
+    ...swr<WikiEntry[]>('wiki', SNAPSHOT_WIKI),
   });
   return { ...query, items: query.data ?? [] };
 }
@@ -93,8 +176,9 @@ export function useAllies() {
   const query = useQuery({
     queryKey: ['allies'],
     queryFn: async () =>
-      asList<DiplomaticRelation>(await fetchJson('/api/allies')),
+      asList<DiplomaticRelation>(await cachedFetch('allies', '/api/allies')),
     ...queryOptions,
+    ...swr<DiplomaticRelation[]>('allies', []),
   });
   return { ...query, items: query.data ?? [] };
 }
@@ -111,8 +195,9 @@ export function useCustomPage(slug: string | undefined) {
 export function useForms() {
   const query = useQuery({
     queryKey: ['forms'],
-    queryFn: async () => asList<FormTemplate>(await fetchJson('/api/forms')),
+    queryFn: async () => asList<FormTemplate>(await cachedFetch('forms', '/api/forms')),
     ...queryOptions,
+    ...swr<FormTemplate[]>('forms', SNAPSHOT_FORMS),
   });
   return { ...query, items: query.data ?? [] };
 }
@@ -270,5 +355,137 @@ export const adminAnnouncementsApi = {
     adminFetch<unknown>(
       `/api/admin/announcements/${encodeURIComponent(String(id))}?scope=${scope}`,
       { method: 'DELETE' },
+    ),
+};
+
+/* ------------------------------------------------------------------ */
+/* Phase 4-6: content CRUD, form designer, submissions, members       */
+/* ------------------------------------------------------------------ */
+
+import type {
+  CustomPageFull,
+  DiplomaticRelationFull,
+  FormSubmission,
+  FormTemplateFull,
+  MembersResponse,
+  NationalSymbolFull,
+  SiteConfigFull,
+  WikiEntryFull,
+} from './types';
+
+export function useNavPages() {
+  return useQuery({
+    queryKey: ['nav-pages'],
+    queryFn: async () =>
+      asList<{ slug: string; title: string }>(await fetchJson('/api/pages')),
+    ...queryOptions,
+  });
+}
+
+export function useUploadsConfigured() {
+  return useQuery({
+    queryKey: ['uploads-status'],
+    queryFn: () => fetchJson<{ configured: boolean }>('/api/uploads/status'),
+    ...queryOptions,
+  });
+}
+
+export interface SubmitResult {
+  id: string;
+  status: string;
+  formSlug: string;
+  createdAt: string;
+  queryToken: string;
+}
+
+export const publicFormsApi = {
+  presign: (body: {
+    formSlug: string;
+    fieldKey: string;
+    fileName: string;
+    contentType?: string;
+    size: number;
+  }) =>
+    adminFetch<{ url: string; key: string; expiresInSeconds: number }>(
+      '/api/uploads/presign',
+      jsonInit('POST', body),
+    ),
+  submit: (
+    slug: string,
+    body: { applicantName: string; discordHandle: string; answers: Record<string, unknown> },
+  ) =>
+    adminFetch<SubmitResult>(
+      `/api/forms/${encodeURIComponent(slug)}/submissions`,
+      jsonInit('POST', body),
+    ),
+  querySubmission: (id: string, token: string) =>
+    adminFetch<{
+      id: string;
+      formTitle: string;
+      formSlug: string;
+      applicantName: string;
+      status: string;
+      adminNote?: string | null;
+      createdAt: string;
+      updatedAt: string;
+    }>(`/api/submissions/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`),
+};
+
+/** Generic admin CRUD client for the Phase 4 content resources. */
+export function adminCrud<T>(resource: string) {
+  return {
+    list: async (): Promise<T[]> =>
+      asList<T>(await adminFetch(`/api/admin/${resource}`)),
+    create: (body: Record<string, unknown>) =>
+      adminFetch<T>(`/api/admin/${resource}`, jsonInit('POST', body)),
+    update: (id: string | number, body: Record<string, unknown>) =>
+      adminFetch<T>(
+        `/api/admin/${resource}/${encodeURIComponent(String(id))}`,
+        jsonInit('PUT', body),
+      ),
+    remove: (id: string | number) =>
+      adminFetch<unknown>(`/api/admin/${resource}/${encodeURIComponent(String(id))}`, {
+        method: 'DELETE',
+      }),
+  };
+}
+
+export const adminSymbolsApi = adminCrud<NationalSymbolFull>('symbols');
+export const adminWikiApi = adminCrud<WikiEntryFull>('wiki');
+export const adminAlliesApi = adminCrud<DiplomaticRelationFull>('allies');
+export const adminPagesApi = adminCrud<CustomPageFull>('pages');
+export const adminFormTemplatesApi = adminCrud<FormTemplateFull>('forms');
+
+export const adminSettingsApi = {
+  get: () => adminFetch<SiteConfigFull>('/api/admin/settings'),
+  update: (body: Record<string, unknown>) =>
+    adminFetch<SiteConfigFull>('/api/admin/settings', jsonInit('PUT', body)),
+};
+
+export const adminSubmissionsApi = {
+  list: async (status?: string): Promise<FormSubmission[]> =>
+    asList<FormSubmission>(
+      await adminFetch(
+        `/api/admin/submissions${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+      ),
+    ),
+  update: (id: string, body: { status?: string; adminNote?: string | null }) =>
+    adminFetch<FormSubmission>(
+      `/api/admin/submissions/${encodeURIComponent(id)}`,
+      jsonInit('PUT', body),
+    ),
+  downloadUrl: (id: string, key: string) =>
+    adminFetch<{ url: string; expiresInSeconds: number }>(
+      `/api/admin/submissions/${encodeURIComponent(id)}/files/download-url`,
+      jsonInit('POST', { key }),
+    ),
+};
+
+export const adminMembersApi = {
+  list: () => adminFetch<MembersResponse>('/api/admin/members'),
+  setRole: (userId: string | number, role: 'admin' | 'user') =>
+    adminFetch<unknown>(
+      `/api/admin/members/users/${encodeURIComponent(String(userId))}/role`,
+      jsonInit('PUT', { role }),
     ),
 };

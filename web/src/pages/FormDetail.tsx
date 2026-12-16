@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Info, Send, Upload } from 'lucide-react';
-import { useForm } from '../lib/api';
+import { ArrowLeft, CheckCircle2, Info, Loader2, Send, Upload } from 'lucide-react';
+import { errorMessage, publicFormsApi, useForm, useUploadsConfigured, type SubmitResult } from '../lib/api';
 import { cn } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
 import { EmptyState, LoadingState, PageHeading } from '../components/States';
@@ -20,7 +20,7 @@ function fieldKey(field: FormField): string {
   return field.key ?? field.name ?? field.label;
 }
 
-function FieldControl({ field }: { field: FormField }) {
+function FieldControl({ field, uploadsConfigured }: { field: FormField; uploadsConfigured: boolean }) {
   const id = `field-${fieldKey(field)}`;
   const options = (field.options ?? []).map(optionParts);
 
@@ -102,23 +102,31 @@ function FieldControl({ field }: { field: FormField }) {
         </label>
       );
     case 'files':
-      return (
-        <div>
-          <div
-            className={cn(
-              inputClass,
-              'flex items-center gap-2 border-dashed text-muted',
-            )}
-            aria-disabled="true"
-          >
-            <Upload className="size-4 shrink-0" aria-hidden />
-            <span>檔案上傳尚未開放</span>
+      if (!uploadsConfigured) {
+        return (
+          <div>
+            <div
+              className={cn(inputClass, 'flex items-center gap-2 border-dashed text-muted')}
+              aria-disabled="true"
+            >
+              <Upload className="size-4 shrink-0" aria-hidden />
+              <span>檔案上傳尚未開放</span>
+            </div>
+            <p className="mt-1.5 text-xs text-muted">
+              檔案儲存尚未設定，目前無法附加檔案；如需繳交附件，請先透過 Discord 客服聯繫。
+            </p>
           </div>
-          <input id={id} name={fieldKey(field)} type="file" multiple disabled className="hidden" />
-          <p className="mt-1.5 text-xs text-muted">
-            檔案上傳功能將於後續階段開放，目前無法附加檔案；如需繳交附件，請先透過 Discord 客服聯繫。
-          </p>
-        </div>
+        );
+      }
+      return (
+        <input
+          id={id}
+          name={fieldKey(field)}
+          type="file"
+          multiple
+          required={field.required}
+          className={cn(inputClass, 'file:mr-3 file:rounded file:border-0 file:bg-neon/15 file:px-3 file:py-1 file:text-neon')}
+        />
       );
     case 'email':
     case 'date':
@@ -137,7 +145,7 @@ function FieldControl({ field }: { field: FormField }) {
   }
 }
 
-function Field({ field }: { field: FormField }) {
+function Field({ field, uploadsConfigured }: { field: FormField; uploadsConfigured: boolean }) {
   const id = `field-${fieldKey(field)}`;
   const help = field.helpText ?? field.description;
   const isGroup = field.type === 'radio' || field.type === 'checkboxes';
@@ -151,7 +159,7 @@ function Field({ field }: { field: FormField }) {
         {field.label}
         {field.required ? <span className="ml-1 text-neon" aria-hidden>*</span> : null}
       </label>
-      <FieldControl field={field} />
+      <FieldControl field={field} uploadsConfigured={uploadsConfigured} />
       {help ? <p className="mt-1.5 text-xs leading-relaxed text-muted">{help}</p> : null}
     </div>
   );
@@ -160,13 +168,73 @@ function Field({ field }: { field: FormField }) {
 export function FormDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const form = useForm(slug);
-  const [showPhase5, setShowPhase5] = useState(false);
+  const uploads = useUploadsConfigured();
+  const uploadsConfigured = Boolean(uploads.data?.configured);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [result, setResult] = useState<SubmitResult | null>(null);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    // Phase 5 will wire this to the submissions API. Until then, be honest:
-    // nothing is sent anywhere.
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setShowPhase5(true);
+    if (!form.data || submitting) return;
+    const data = new FormData(event.currentTarget);
+    const fields = form.data.fields ?? [];
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const answers: Record<string, unknown> = {};
+      for (const field of fields) {
+        const key = fieldKey(field);
+        if (field.type === 'checkboxes') {
+          answers[key] = data.getAll(key).map(String);
+        } else if (field.type === 'checkbox') {
+          answers[key] = data.get(key) !== null;
+        } else if (field.type === 'files') {
+          const files = data.getAll(key).filter(
+            (v): v is File => v instanceof File && v.size > 0,
+          );
+          if (files.length > 0) {
+            const uploaded = [];
+            for (const file of files) {
+              const presigned = await publicFormsApi.presign({
+                formSlug: form.data.slug,
+                fieldKey: key,
+                fileName: file.name,
+                contentType: file.type || undefined,
+                size: file.size,
+              });
+              const put = await fetch(presigned.url, {
+                method: 'PUT',
+                body: file,
+                headers: file.type ? { 'Content-Type': file.type } : undefined,
+              });
+              if (!put.ok) throw new Error(`附件「${file.name}」上傳失敗，請稍後再試。`);
+              uploaded.push({
+                key: presigned.key,
+                name: file.name,
+                size: file.size,
+                contentType: file.type || undefined,
+              });
+            }
+            answers[key] = uploaded;
+          }
+        } else {
+          const value = data.get(key);
+          if (typeof value === 'string' && value !== '') answers[key] = value;
+        }
+      }
+      const submitted = await publicFormsApi.submit(form.data.slug, {
+        applicantName: String(data.get('applicantName') ?? ''),
+        discordHandle: String(data.get('discordHandle') ?? ''),
+        answers,
+      });
+      setResult(submitted);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      setSubmitError(errorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (form.isPending) return <LoadingState label="載入表單中…" />;
@@ -200,39 +268,71 @@ export function FormDetailPage() {
         description={form.data.description ?? form.data.intro ?? undefined}
       />
 
+      {result ? (
+        <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-neon" aria-hidden />
+            <div>
+              <p className="font-heading text-xl font-bold">申請已送出</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                目前狀態：{result.status}。請保存以下查詢連結，之後可用它查詢審核進度
+                （查詢碼只會顯示這一次）。
+              </p>
+              <p className="mt-3 break-all rounded border border-neon/40 bg-neon/10 px-3 py-2.5 font-mono text-xs text-neon">
+                {`${window.location.origin}/submissions/${result.id}?token=${result.queryToken}`}
+              </p>
+              <Link
+                to={`/submissions/${result.id}?token=${result.queryToken}`}
+                className={`${buttonVariants()} mt-4`}
+              >
+                查看申請狀態
+              </Link>
+            </div>
+          </div>
+        </Card>
+      ) : (
       <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
         {fields.length === 0 ? (
           <p className="text-sm text-muted">這份表單尚無欄位，內容建置中。</p>
         ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6" noValidate={false}>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div>
+                <label htmlFor="applicantName" className="mb-2 block text-sm font-medium">
+                  {form.data.nameField ?? '申請人姓名'}
+                  <span className="ml-1 text-neon" aria-hidden>*</span>
+                </label>
+                <input id="applicantName" name="applicantName" required className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="discordHandle" className="mb-2 block text-sm font-medium">
+                  {form.data.discordField ?? 'Discord 帳號'}
+                  <span className="ml-1 text-neon" aria-hidden>*</span>
+                </label>
+                <input id="discordHandle" name="discordHandle" required className={inputClass} />
+              </div>
+            </div>
             {fields.map((field) => (
-              <Field key={field.id ?? fieldKey(field)} field={field} />
+              <Field key={field.id ?? fieldKey(field)} field={field} uploadsConfigured={uploadsConfigured} />
             ))}
 
-            {showPhase5 ? (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded border border-neon/40 bg-neon/10 px-4 py-3 text-sm text-ink"
-              >
-                <Info className="mt-0.5 size-4 shrink-0 text-neon" aria-hidden />
-                <p>
-                  線上送出功能將於 <span className="font-mono font-bold text-neon">Phase 5</span>{' '}
-                  開放，目前尚未送出任何資料。請先保留填寫內容，或透過 Discord 客服聯繫辦理。
-                </p>
+            {submitError ? (
+              <div role="alert" className="flex items-start gap-2.5 rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <p>{submitError}</p>
               </div>
             ) : null}
 
             <div>
-              <Button type="submit" size="lg">
-                <Send aria-hidden /> 送出申請
+              <Button type="submit" size="lg" disabled={submitting}>
+                {submitting ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+                {submitting ? '送出中…' : '送出申請'}
               </Button>
-              <p className="mt-2 font-mono text-[11px] text-muted">
-                線上送出將於 Phase 5 開放。
-              </p>
             </div>
           </form>
         )}
       </Card>
+      )}
     </FadeUp>
   );
 }

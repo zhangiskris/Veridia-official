@@ -35,6 +35,18 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { AnnouncementsTab } from '../components/admin/AnnouncementsTab';
+import {
+  AlliesTab,
+  PagesTab,
+  SettingsTab,
+  SymbolsTab,
+  WikiTab,
+} from '../components/admin/ContentTabs';
+import {
+  FormDesignerTab,
+  MembersTab,
+  SubmissionsTab,
+} from '../components/admin/FormTabs';
 import { ErrorNote } from '../components/admin/fields';
 import { LoginCard } from '../components/admin/LoginCard';
 
@@ -218,7 +230,11 @@ export function AdminPage() {
   }
 
   const { user, permissions } = me.data;
-  const visibleTabs = TABS.filter((tab) => hasPermission(permissions, tab.permission));
+  const visibleTabs = TABS.filter(
+    (tab) =>
+      hasPermission(permissions, tab.permission) ||
+      (tab.id === 'members' && hasPermission(permissions, 'settings')),
+  );
   const activeTab = visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0];
 
   return (
@@ -315,6 +331,22 @@ export function AdminPage() {
           <div role="tabpanel" aria-label={activeTab.label}>
             {activeTab.id === 'announcements' ? (
               <AnnouncementsTab />
+            ) : activeTab.id === 'diplomacy' ? (
+              <AlliesTab />
+            ) : activeTab.id === 'submissions' ? (
+              <SubmissionsTab />
+            ) : activeTab.id === 'form-design' ? (
+              <FormDesignerTab />
+            ) : activeTab.id === 'wiki' ? (
+              <WikiTab />
+            ) : activeTab.id === 'symbols' ? (
+              <SymbolsTab />
+            ) : activeTab.id === 'settings' ? (
+              <SettingsTab />
+            ) : activeTab.id === 'pages' ? (
+              <PagesTab />
+            ) : activeTab.id === 'members' ? (
+              <MembersTab permissions={permissions} />
             ) : (
               <PlaceholderTab tab={activeTab} />
             )}
