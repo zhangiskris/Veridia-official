@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent} from 'react';
+import { useEffect, useState, type FormEvent} from 'react';
 import { useMutation, useQueryClient} from '@tanstack/react-query';
 import {
 Check,
@@ -34,7 +34,7 @@ import { EmptyState, LoadingState} from '../States';
 import { Badge} from '../ui/badge';
 import { Button} from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle} from '../ui/card';
-import { ErrorNote, Field, NoticeBanner, inputClass, selectClass, type Notice} from './fields';
+import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type Notice} from './fields';
 
 const MAX_ATTACHMENTS = 5;
 const DIVIDER = '━━━━━━━━━━━━━━━━━━';
@@ -137,7 +137,6 @@ const [formError, setFormError] = useState<string | null>(null);
 const [deletingId, setDeletingId] = useState<string | number | null>(null);
 const [deleteScope, setDeleteScope] = useState<DeleteScope>('both');
 const [copied, setCopied] = useState(false);
-const formRef = useRef<HTMLDivElement>(null);
 
 // Auto-dismiss success notices; errors stay until dismissed.
 useEffect(() => {
@@ -162,18 +161,11 @@ setDraft(EMPTY_DRAFT);
 setFormError(null);
 }
 
-function scrollToForm() {
-requestAnimationFrame(() => {
-formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start'});
-});
-}
-
 function openCreate() {
 setEditing(null);
 setDraft(EMPTY_DRAFT);
 setFormError(null);
 setFormOpen(true);
-scrollToForm();
 }
 
 function openEdit(item: Announcement) {
@@ -181,7 +173,6 @@ setEditing(item);
 setDraft(draftFrom(item));
 setFormError(null);
 setFormOpen(true);
-scrollToForm();
 }
 
 const createMutation = useMutation({
@@ -362,10 +353,8 @@ aria-hidden
 {notice? <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />: null}
 
 {formOpen? (
-<div
-ref={formRef}
-className="grid scroll-mt-24 items-start gap-4 lg:grid-cols-2"
->
+<Modal title={editing? '編輯公告': '新增公告'} onClose={closeForm} wide>
+<div className="grid items-start gap-4 lg:grid-cols-2">
 {/* Create / edit form */}
 <Card>
 <CardHeader>
@@ -572,7 +561,7 @@ disabled={submitting}
 </Card>
 
 {/* Discord preview */}
-<Card className="lg:sticky lg:top-24">
+<Card>
 <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
 <CardTitle className="flex items-center gap-2 text-base">
 <MessageCircle className="size-4 text-neon" aria-hidden />
@@ -616,6 +605,7 @@ className="flex items-center gap-2 text-sm text-muted"
 </CardContent>
 </Card>
 </div>
+</Modal>
 ): null}
 
 {/* List */}

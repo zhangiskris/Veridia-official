@@ -20,7 +20,7 @@ import { cn } from '../../lib/utils';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
-import { ErrorNote, Field, NoticeBanner, inputClass, selectClass, type Notice } from './fields';
+import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type Notice } from './fields';
 
 /** Phase 5 form designer, Phase 6 submissions review, members & roles. */
 
@@ -155,17 +155,20 @@ export function FormDesignerTab() {
         <p className="text-sm text-muted">
           {list.isPending ? '載入中…' : `共 ${list.data?.length ?? 0} 份表單`}
         </p>
-        {!form ? (
-          <Button onClick={() => { setForm({ ...emptyTemplate, fields: [] }); setEditingId(null); }}>
-            <Plus aria-hidden /> 新增表單
-          </Button>
-        ) : null}
+        <Button onClick={() => { setForm({ ...emptyTemplate, fields: [] }); setEditingId(null); }}>
+          <Plus aria-hidden /> 新增表單
+        </Button>
       </div>
       {list.isError ? <ErrorNote message={errorMessage(list.error)} /> : null}
 
       {form ? (
-        <Card className="px-5 py-5">
-          <p className="mb-4 font-heading text-lg font-bold">{editingId ? '編輯表單' : '新增表單'}</p>
+        <Modal
+          title={editingId ? '編輯表單' : '新增表單'}
+          onClose={() => { setForm(null); setEditingId(null); }}
+        >
+          {notice?.kind === 'error' ? (
+            <div className="mb-4"><NoticeBanner notice={notice} onDismiss={() => setNotice(null)} /></div>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="表單名稱" required>
               <input className={inputClass} value={form.title}
@@ -276,7 +279,7 @@ export function FormDesignerTab() {
             </Button>
             <Button variant="outline" onClick={() => { setForm(null); setEditingId(null); }}>取消</Button>
           </div>
-        </Card>
+        </Modal>
       ) : null}
 
       <div className="flex flex-col gap-2">

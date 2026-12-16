@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
@@ -13,7 +13,7 @@ import type { PageBlock } from '../../lib/types';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
-import { ErrorNote, Field, NoticeBanner, inputClass, selectClass, type Notice } from './fields';
+import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type Notice } from './fields';
 
 /** Phase 4 admin tabs: config-driven CRUD for symbols/wiki/allies/pages,
  *  plus the site-settings form. Same styling as AnnouncementsTab. */
@@ -62,8 +62,6 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
   const [form, setForm] = useState<Record<string, string | boolean> | null>(null);
   const [blocks, setBlocks] = useState<PageBlock[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const formRef = useRef<HTMLDivElement>(null);
-  const scrollToForm = () => requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey });
@@ -110,7 +108,6 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
     setForm(initial);
     setBlocks([]);
     setEditingId(null);
-    scrollToForm();
   }
 
   function startEdit(item: Record<string, unknown>) {
@@ -119,7 +116,6 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
     setForm(initial);
     setBlocks(Array.isArray(item.blocks) ? (item.blocks as PageBlock[]) : []);
     setEditingId(String(item.id));
-    scrollToForm();
   }
 
   return (
@@ -130,20 +126,21 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
         <p className="text-sm text-muted">
           {list.isPending ? '載入中…' : `共 ${list.data?.length ?? 0} 筆`}
         </p>
-        {!form ? (
-          <Button onClick={startCreate}>
-            <Plus aria-hidden /> 新增{config.title}
-          </Button>
-        ) : null}
+        <Button onClick={startCreate}>
+          <Plus aria-hidden /> 新增{config.title}
+        </Button>
       </div>
 
       {list.isError ? <ErrorNote message={errorMessage(list.error)} /> : null}
 
       {form ? (
-        <Card ref={formRef} className="scroll-mt-24 px-5 py-5">
-          <p className="mb-4 font-heading text-lg font-bold">
-            {editingId ? `編輯${config.title}` : `新增${config.title}`}
-          </p>
+        <Modal
+          title={editingId ? `編輯${config.title}` : `新增${config.title}`}
+          onClose={() => { setForm(null); setEditingId(null); }}
+        >
+          {notice?.kind === 'error' ? (
+            <div className="mb-4"><NoticeBanner notice={notice} onDismiss={() => setNotice(null)} /></div>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             {config.fields.map((field) => (
               <Field
@@ -234,7 +231,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
               取消
             </Button>
           </div>
-        </Card>
+        </Modal>
       ) : null}
 
       <div className="flex flex-col gap-2">

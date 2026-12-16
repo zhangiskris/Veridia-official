@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -90,5 +91,96 @@ export function NoticeBanner({
         <X className="size-4" aria-hidden />
       </button>
     </div>
+  );
+}
+
+/** Hand-written modal dialog (no extra packages): fixed overlay, ESC /
+ *  backdrop click to close, body scroll lock, basic focus management.
+ *  Mobile: full-width sheet with its own scroll. */
+export function Modal({
+  title,
+  onClose,
+  wide = false,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const panel = panelRef.current;
+    const first = panel?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not([type="file"]), textarea, select, button',
+    );
+    (first ?? panel)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Tab' && panel) {
+        const focusables = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const firstEl = focusables[0];
+        const lastEl = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === firstEl) {
+          e.preventDefault();
+          lastEl.focus();
+        } else if (!e.shiftKey && document.activeElement === lastEl) {
+          e.preventDefault();
+          firstEl.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, []);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className={cn(
+          'flex max-h-[92dvh] w-full flex-col rounded-t-lg border border-line bg-card shadow-[0_0_40px_rgba(0,242,255,0.12)] outline-none sm:rounded',
+          wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl',
+        )}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+          <p className="font-heading text-lg font-bold">{title}</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="關閉彈窗"
+            className="rounded p-1.5 text-muted transition-colors hover:bg-bg hover:text-ink"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 py-5">{children}</div>
+      </div>
+    </div>,
+    document.body,
   );
 }
