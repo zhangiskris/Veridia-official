@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, ShieldCheck, X } from 'lucide-react';
 import { useNavPages, useSiteConfig } from '../lib/api';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
@@ -52,6 +52,12 @@ export function Layout() {
                 {item.label}
               </NavLink>
             ))}
+            <Link
+              to="/admin"
+              className="ml-2 inline-flex items-center gap-1.5 rounded border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-neon hover:text-neon"
+            >
+              <ShieldCheck aria-hidden className="h-4 w-4" /> 管理員登入
+            </Link>
           </nav>
 
           <Button
@@ -87,6 +93,15 @@ export function Layout() {
                   </NavLink>
                 </li>
               ))}
+              <li className="mt-2 border-t border-line pt-3">
+                <Link
+                  to="/admin"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center justify-center gap-2 rounded border border-line px-3 py-3 text-base text-muted transition-colors hover:border-neon hover:text-neon"
+                >
+                  <ShieldCheck aria-hidden className="h-4 w-4" /> 管理員登入
+                </Link>
+              </li>
             </ul>
           </nav>
         ) : null}
