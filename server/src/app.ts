@@ -86,7 +86,7 @@ export function createApp(): Express {
       },
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '12mb' }));
 
   app.use('/api/auth', createAuthRouter());
   app.use('/api/admin/announcements', createAdminAnnouncementsRouter());

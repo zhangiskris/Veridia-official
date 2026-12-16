@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent} from 'react';
+import { useEffect, useRef, useState, type FormEvent} from 'react';
 import { useMutation, useQueryClient} from '@tanstack/react-query';
 import {
 Check,
 Copy,
 Loader2,
+ImagePlus,
 Megaphone,
 MessageCircle,
 Paperclip,
@@ -38,6 +39,32 @@ import { Card, CardContent, CardHeader, CardTitle} from '../ui/card';
 import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type Notice} from './fields';
 
 const MAX_ATTACHMENTS = 5;
+const MAX_IMAGE_DATA_URL = 2_800_000; // ~2MB binary after base64
+
+/** Resize to max 1600px long edge and re-encode as JPEG so the data URI stays small. */
+async function fileToDataUrl(file: File): Promise<string> {
+const bitmap = await createImageBitmap(file);
+let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+for (let attempt = 0; attempt < 4; attempt += 1) {
+const canvas = document.createElement('canvas');
+canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+const ctx = canvas.getContext('2d');
+if (!ctx) throw new Error('canvas unavailable');
+ctx.fillStyle = '#ffffff';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+const url = canvas.toDataURL('image/jpeg', 0.85 - attempt * 0.12);
+if (url.length <= MAX_IMAGE_DATA_URL) return url;
+scale *= 0.7;
+}
+throw new Error('image too large');
+}
+
+function isDataImage(url: string): boolean {
+return url.startsWith('data:image/');
+}
+
 const DIVIDER = '= '.repeat(19) + '=';
 
 const PUBLISH_TARGET_LABELS: Record<PublishTarget, string> = {
@@ -266,6 +293,45 @@ attachments: prev.attachments.map((a, i) => (i === index? {...a,...patch}: a)),
 }));
 }
 
+const fileInputRef = useRef<HTMLInputElement>(null);
+const [uploading, setUploading] = useState(false);
+
+async function handleUploadFiles(files: FileList | null) {
+if (!files || files.length === 0) return;
+setUploading(true);
+setFormError(null);
+try {
+const room = MAX_ATTACHMENTS - draft.attachments.filter((a) => a.name.trim() || a.url.trim()).length;
+const picked = Array.from(files).slice(0, Math.max(0, room));
+if (picked.length === 0) {
+setFormError(`附件最多 ${MAX_ATTACHMENTS} 個。`);
+return;
+}
+const rows: AnnouncementAttachment[] = [];
+for (const file of picked) {
+if (!file.type.startsWith('image/')) {
+setFormError(`「${file.name}」不是圖片，已略過。`);
+continue;
+}
+try {
+const url = await fileToDataUrl(file);
+rows.push({ name: file.name.replace(/\.[^.]+$/, '') + '.jpg', url});
+} catch {
+setFormError(`「${file.name}」處理失敗或圖片過大，已略過。`);
+}
+}
+if (rows.length > 0) {
+setDraft((prev) => ({
+...prev,
+attachments: [...prev.attachments.filter((a) => a.name.trim() || a.url.trim()), ...rows].slice(0, MAX_ATTACHMENTS),
+}));
+}
+} finally {
+setUploading(false);
+if (fileInputRef.current) fileInputRef.current.value = '';
+}
+}
+
 function handleSubmit(event: FormEvent) {
 event.preventDefault();
 const title = draft.title.trim();
@@ -278,7 +344,8 @@ for (const row of draft.attachments) {
 const name = row.name.trim();
 const url = row.url.trim();
 if (!name &&!url) continue;
-if (!name ||!url) return setFormError('附件需同時填寫名稱與連結。');
+if (!name ||!url) return setFormError('附件需同時填寫名稱與連結（或上傳圖片）。');
+if (!isDataImage(url)) {
 let parsed: URL;
 try {
 parsed = new URL(url);
@@ -287,6 +354,7 @@ return setFormError(`附件「${name}」的連結格式不正確。`);
 }
 if (parsed.protocol!== 'http:' && parsed.protocol!== 'https:') {
 return setFormError(`附件「${name}」的連結需以 http:// 或 https:// 開頭。`);
+}
 }
 attachments.push({ name, url});
 }
@@ -499,7 +567,7 @@ disabled={submitting}
 
 <Field
 label="附件"
-hint={`最多 ${MAX_ATTACHMENTS} 個附件，名稱與連結需同時填寫。`}
+hint={`最多 ${MAX_ATTACHMENTS} 個附件：可貼連結，或上傳圖片（自動縮放壓縮）。`}
 >
 <div className="flex flex-col gap-2">
 {draft.attachments.map((attachment, index) => (
@@ -515,6 +583,16 @@ placeholder="附件名稱"
 aria-label={`附件 ${index + 1} 名稱`}
 disabled={submitting}
 />
+{isDataImage(attachment.url)? (
+<div className="col-span-2 flex items-center gap-3 sm:col-span-1">
+<img
+src={attachment.url}
+alt={attachment.name || `附件 ${index + 1}`}
+className="h-12 w-16 shrink-0 rounded border border-line object-cover"
+/>
+<span className="text-xs text-muted">已上傳圖片（{Math.round(attachment.url.length / 1024)} KB）</span>
+</div>
+): (
 <input
 className={cn(inputClass, 'col-span-2 sm:col-span-1')}
 value={attachment.url}
@@ -524,6 +602,7 @@ aria-label={`附件 ${index + 1} 連結`}
 inputMode="url"
 disabled={submitting}
 />
+)}
 <Button
 variant="ghost"
 size="icon"
@@ -541,18 +620,37 @@ disabled={submitting}
 </Button>
 </div>
 ))}
+<div className="flex flex-wrap gap-2">
 <Button
 variant="outline"
 size="sm"
-className="self-start"
 onClick={() =>
 set('attachments', [...draft.attachments, { name: '', url: ''}])
 }
 disabled={submitting || draft.attachments.length >= MAX_ATTACHMENTS}
 >
 <Paperclip aria-hidden />
-新增附件（{draft.attachments.length}/{MAX_ATTACHMENTS}）
+新增連結附件（{draft.attachments.length}/{MAX_ATTACHMENTS}）
 </Button>
+<Button
+variant="outline"
+size="sm"
+onClick={() => fileInputRef.current?.click()}
+disabled={submitting || uploading || draft.attachments.length >= MAX_ATTACHMENTS}
+>
+{uploading? <Loader2 className="animate-spin" aria-hidden />: <ImagePlus aria-hidden />}
+上傳圖片
+</Button>
+<input
+ref={fileInputRef}
+type="file"
+accept="image/*"
+multiple
+className="hidden"
+aria-label="上傳附件圖片"
+onChange={(e) => void handleUploadFiles(e.target.files)}
+/>
+</div>
 </div>
 </Field>
 
@@ -633,7 +731,9 @@ className="flex items-center gap-2 text-sm text-muted"
 <span className="truncate">
 {attachment.name.trim() || '（未命名附件）'}
 </span>
-{attachment.url.trim()? (
+{isDataImage(attachment.url)? (
+<img src={attachment.url} alt="" className="h-8 w-12 shrink-0 rounded border border-line object-cover" />
+): attachment.url.trim()? (
 <span className="truncate font-mono text-xs">
 {attachment.url.trim()}
 </span>

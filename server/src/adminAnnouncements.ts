@@ -9,7 +9,11 @@ const CATEGORIES = ['公告', '政策', '活動', '外交', '其他'] as const;
 
 const attachmentSchema = z.object({
   name: z.string().min(1).max(200),
-  url: z.string().url().max(2000),
+  // http(s) 連結，或上傳圖片的 data URI（前端已壓縮，約 2MB 上限）
+  url: z.string().max(2_900_000).refine(
+    (v) => /^https?:\/\//.test(v) || /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(v),
+    '附件需為 http(s) 連結或上傳圖片',
+  ),
 });
 
 const createSchema = z.object({

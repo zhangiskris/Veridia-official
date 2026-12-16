@@ -59,11 +59,19 @@ async function buildForm(content: string, attachments: Attachment[]): Promise<Fo
   let i = 0;
   for (const att of attachments.slice(0, 5)) {
     try {
-      const res = await fetch(att.url, { signal: AbortSignal.timeout(15000) });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
+      let buf: Buffer;
+      let type: string;
+      const dataMatch = att.url.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/);
+      if (dataMatch) {
+        type = dataMatch[1];
+        buf = Buffer.from(dataMatch[2], 'base64');
+      } else {
+        const res = await fetch(att.url, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) continue;
+        buf = Buffer.from(await res.arrayBuffer());
+        type = res.headers.get('content-type') ?? 'application/octet-stream';
+      }
       if (buf.length > 10 * 1024 * 1024) continue;
-      const type = res.headers.get('content-type') ?? 'application/octet-stream';
       form.append(`files[${i}]`, new Blob([buf], { type }), att.name || `attachment-${i}`);
       i += 1;
     } catch {
