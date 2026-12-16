@@ -163,6 +163,31 @@ const formTemplates: FormSeed[] = [
     ],
   },
 
+  {
+    title: '國民身份證申請',
+    slug: 'national-id',
+    english: 'National ID Application',
+    category: '公民事務',
+    description: 'VDR 國民身分證申請書。',
+    intro: '請完整填寫以下三部分，審核結果將透過 Discord 通知。',
+    nameField: '申請人代號／常用暱稱',
+    discordField: 'Discord 帳號',
+    sortOrder: 8,
+    fields: [
+      { key: 'entity', label: '【第一部分】原所屬主要實體', type: 'text', required: true, helpText: '若無請填「獨立個體」；若已是本國人士請填「虛境民主共和國」' },
+      { key: 'joinDate', label: '申請入籍日期', type: 'date', required: true },
+      { key: 'citizenType', label: '【第二部分】國民類別申請', type: 'radio', required: true, options: ['一般國民（參與社群活動）', '特別國民（受邀入籍之重要人士或貢獻者）'] },
+      { key: 'motivation', label: '申請入籍之動機與目的（請詳述，不少於 30 字）', type: 'textarea', required: true },
+      { key: 'negativeActivity', label: '是否曾參與過任何針對 VDR 或任何國際組織的負面活動？（是/否，若是請說明）', type: 'textarea', required: true },
+      { key: 'stance', label: '目前的國際政治立場', type: 'text', required: true, placeholder: '例如：中立、技術至上、反戰爭' },
+      { key: 'understandLaw', label: '【第三部分】您是否理解「國民身分」代表您將正式納入 VDR 法律體系？', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'understandRights', label: '我理解我將具備 VDR 公民身分，並擁有參與 VDR 國民反饋、提供意見之權利。', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'understandNoDiplomacy', label: '您是否理解非外交授權之國民，不具備 VDR 國際外交代表權？', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'promiseNoSpeak', label: '我承諾在未經總統授權下，不在國際場合代表 VDR 發言。', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'agreeRules', label: '您是否同意遵守《VDR 伺服器管理規範》及相關法律？', type: 'checkbox', required: true, options: ['同意'] },
+    ],
+  },
+
 ];
 
 async function main(): Promise<void> {
