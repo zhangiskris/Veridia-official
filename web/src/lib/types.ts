@@ -18,6 +18,11 @@ export interface SiteConfig {
   wikiUrl?: string | null;
 }
 
+export interface AnnouncementAttachment {
+  name: string;
+  url: string;
+}
+
 export interface Announcement {
   id: string | number;
   title: string;
@@ -31,6 +36,65 @@ export interface Announcement {
   body?: string;
   publishedAt?: string;
   createdAt?: string;
+  /** Admin-only fields (present on /api/admin/announcements). */
+  edited?: boolean;
+  discordSynced?: boolean;
+  discordMessageId?: string | null;
+  attachments?: AnnouncementAttachment[];
+}
+
+export const ANNOUNCEMENT_CATEGORIES = ['公告', '政策', '活動', '外交', '其他'] as const;
+
+export type AnnouncementCategory = (typeof ANNOUNCEMENT_CATEGORIES)[number];
+
+/** Where an announcement is published / deleted: site, Discord, or both. */
+export type PublishTarget = 'site' | 'discord' | 'both';
+export type DeleteScope = PublishTarget;
+
+export interface AnnouncementInput {
+  title: string;
+  content: string;
+  category: string;
+  pinned: boolean;
+  publisher: string;
+  publishingUnit: string;
+  announcingUnit: string;
+  attachments: AnnouncementAttachment[];
+  /** Create only. */
+  publishTarget?: PublishTarget;
+}
+
+export interface CreateAnnouncementResponse {
+  announcement: Announcement;
+  /** Present when publishTarget includes Discord; shape owned by the server. */
+  discord?: unknown;
+}
+
+/** Admin permission names; 'all' grants everything. */
+export type Permission =
+  | 'announcements'
+  | 'submissions'
+  | 'wiki'
+  | 'symbols'
+  | 'settings'
+  | 'pages'
+  | 'diplomacy'
+  | 'members'
+  | 'all';
+
+export interface AdminUser {
+  id: string | number;
+  discordId: string;
+  discordName: string;
+  /** Full URL or a Discord avatar hash. */
+  avatar?: string | null;
+  email?: string | null;
+  role?: string | null;
+}
+
+export interface MeResponse {
+  user: AdminUser;
+  permissions: string[];
 }
 
 export interface NationalSymbol {

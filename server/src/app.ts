@@ -8,6 +8,8 @@ import express, {
 import { z } from 'zod';
 import { getPrisma } from './db';
 import { defaultSiteConfig } from './defaults';
+import { createAuthRouter } from './auth';
+import { createAdminAnnouncementsRouter } from './adminAnnouncements';
 
 const slugSchema = z
   .string()
@@ -72,6 +74,9 @@ export function createApp(): Express {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api/auth', createAuthRouter());
+  app.use('/api/admin/announcements', createAdminAnnouncementsRouter());
 
   app.get('/healthz', (_req: Request, res: Response) => {
     res.json({ ok: true });

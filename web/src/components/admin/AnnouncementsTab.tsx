@@ -1,0 +1,815 @@
+import { useEffect, useRef, useState, type FormEvent} from 'react';
+import { useMutation, useQueryClient} from '@tanstack/react-query';
+import {
+Check,
+Copy,
+Loader2,
+Megaphone,
+MessageCircle,
+Paperclip,
+Pencil,
+Pin,
+Plus,
+RefreshCw,
+Send,
+Trash2,
+X,
+} from 'lucide-react';
+import {
+ADMIN_ANNOUNCEMENTS_QUERY_KEY,
+adminAnnouncementsApi,
+errorMessage,
+useAdminAnnouncements,
+} from '../../lib/api';
+import {
+ANNOUNCEMENT_CATEGORIES,
+type Announcement,
+type AnnouncementAttachment,
+type AnnouncementInput,
+type DeleteScope,
+type PublishTarget,
+} from '../../lib/types';
+import { cn, formatDate} from '../../lib/utils';
+import { EmptyState, LoadingState} from '../States';
+import { Badge} from '../ui/badge';
+import { Button} from '../ui/button';
+import { Card, CardContent, CardHeader, CardTitle} from '../ui/card';
+import { ErrorNote, Field, NoticeBanner, inputClass, selectClass, type Notice} from './fields';
+
+const MAX_ATTACHMENTS = 5;
+const DIVIDER = '━━━━━━━━━━━━━━━━━━';
+
+const PUBLISH_TARGET_LABELS: Record<PublishTarget, string> = {
+site: '僅發布至網站',
+discord: '僅發布至 Discord',
+both: '網站與 Discord 同步發布',
+};
+
+const DELETE_SCOPE_LABELS: Record<DeleteScope, string> = {
+site: '僅刪除網站公告',
+discord: '僅刪除 Discord 訊息',
+both: '網站與 Discord 一併刪除',
+};
+
+const DELETE_SCOPE_HINTS: Record<DeleteScope, string> = {
+site: '網站公告將被刪除，Discord 上的訊息會保留。',
+discord: 'Discord 上的訊息將被刪除，網站公告會保留。',
+both: '網站公告與 Discord 訊息都會被刪除。',
+};
+
+interface Draft {
+title: string;
+content: string;
+category: string;
+pinned: boolean;
+publisher: string;
+publishingUnit: string;
+announcingUnit: string;
+attachments: AnnouncementAttachment[];
+publishTarget: PublishTarget;
+}
+
+const EMPTY_DRAFT: Draft = {
+title: '',
+content: '',
+category: '公告',
+pinned: false,
+publisher: '',
+publishingUnit: '',
+announcingUnit: '',
+attachments: [],
+publishTarget: 'both',
+};
+
+function draftFrom(item: Announcement): Draft {
+return {
+title: item.title?? '',
+content: item.content?? item.body?? '',
+category: item.category?? '公告',
+pinned: Boolean(item.pinned),
+publisher: item.publisher?? '',
+publishingUnit: item.publishingUnit?? '',
+announcingUnit: item.announcingUnit?? '',
+attachments: (item.attachments?? []).map((a) => ({ name: a.name, url: a.url})),
+publishTarget: 'both',
+};
+}
+
+/** The exact message format posted to Discord. */
+function discordPreview(draft: Draft, documentNo?: string): string {
+const docLine = documentNo
+? documentNo.includes('虛外字')
+? documentNo
+: `虛外字第 ${documentNo} 號`
+: '虛外字第 N 號';
+return [
+'',
+docLine,
+DIVIDER,
+draft.content.trim() || '（公告內容）',
+DIVIDER,
+`發布者：${draft.publisher.trim() || '（未填）'}`,
+`發布單位：${draft.publishingUnit.trim() || '（未填）'}`,
+`公告單位：${draft.announcingUnit.trim() || '（未填）'}`,
+].join('\n');
+}
+
+/** Extract a failure message from the create response's `discord` field, if any. */
+function discordFailure(discord: unknown): string | null {
+if (discord === false) return 'Discord 同步失敗';
+if (discord && typeof discord === 'object') {
+const record = discord as Record<string, unknown>;
+if (typeof record.error === 'string' && record.error) return record.error;
+if (record.ok === false) return 'Discord 同步失敗';
+}
+return null;
+}
+
+export function AnnouncementsTab() {
+const queryClient = useQueryClient();
+const announcements = useAdminAnnouncements();
+
+const [notice, setNotice] = useState<Notice | null>(null);
+const [formOpen, setFormOpen] = useState(false);
+const [editing, setEditing] = useState<Announcement | null>(null);
+const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+const [formError, setFormError] = useState<string | null>(null);
+const [deletingId, setDeletingId] = useState<string | number | null>(null);
+const [deleteScope, setDeleteScope] = useState<DeleteScope>('both');
+const [copied, setCopied] = useState(false);
+const formRef = useRef<HTMLDivElement>(null);
+
+// Auto-dismiss success notices; errors stay until dismissed.
+useEffect(() => {
+if (notice?.kind!== 'success') return;
+const timer = window.setTimeout(() => setNotice(null), 6000);
+return () => window.clearTimeout(timer);
+}, [notice]);
+
+function invalidate() {
+void queryClient.invalidateQueries({ queryKey: ADMIN_ANNOUNCEMENTS_QUERY_KEY});
+void queryClient.invalidateQueries({ queryKey: ['announcements']});
+}
+
+function fail(error: unknown) {
+setNotice({ kind: 'error', text: errorMessage(error)});
+}
+
+function closeForm() {
+setFormOpen(false);
+setEditing(null);
+setDraft(EMPTY_DRAFT);
+setFormError(null);
+}
+
+function scrollToForm() {
+requestAnimationFrame(() => {
+formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start'});
+});
+}
+
+function openCreate() {
+setEditing(null);
+setDraft(EMPTY_DRAFT);
+setFormError(null);
+setFormOpen(true);
+scrollToForm();
+}
+
+function openEdit(item: Announcement) {
+setEditing(item);
+setDraft(draftFrom(item));
+setFormError(null);
+setFormOpen(true);
+scrollToForm();
+}
+
+const createMutation = useMutation({
+mutationFn: (input: AnnouncementInput) => adminAnnouncementsApi.create(input),
+onSuccess: (data, input) => {
+invalidate();
+closeForm();
+const failure =
+input.publishTarget && input.publishTarget!== 'site'
+? discordFailure(data?.discord)
+: null;
+if (failure) {
+setNotice({
+kind: 'error',
+text: `公告已建立，但 Discord 同步失敗：${failure}。可於列表使用「發布至 Discord」重試。`,
+});
+} else {
+setNotice({
+kind: 'success',
+text:
+input.publishTarget === 'discord'
+? '公告已發布至 Discord。'
+: input.publishTarget === 'both'
+? '公告已建立，並已同步發布至 Discord。'
+: '公告已建立。',
+});
+}
+},
+onError: fail,
+});
+
+const updateMutation = useMutation({
+mutationFn: ({ id, input}: { id: string | number; input: Partial<AnnouncementInput>}) =>
+adminAnnouncementsApi.update(id, input),
+onSuccess: () => {
+invalidate();
+closeForm();
+setNotice({ kind: 'success', text: '公告已更新。'});
+},
+onError: fail,
+});
+
+const publishMutation = useMutation({
+mutationFn: (id: string | number) => adminAnnouncementsApi.publishDiscord(id),
+onSuccess: () => {
+invalidate();
+setNotice({ kind: 'success', text: '公告已發布至 Discord。'});
+},
+onError: fail,
+});
+
+const deleteMutation = useMutation({
+mutationFn: ({ id, scope}: { id: string | number; scope: DeleteScope}) =>
+adminAnnouncementsApi.remove(id, scope),
+onSuccess: (_data, { id, scope}) => {
+invalidate();
+setDeletingId(null);
+if (editing?.id === id && scope!== 'discord') closeForm();
+setNotice({
+kind: 'success',
+text:
+scope === 'discord'
+? 'Discord 訊息已刪除，網站公告保留。'
+: scope === 'site'
+? '網站公告已刪除，Discord 訊息保留。'
+: '公告已刪除（網站與 Discord）。',
+});
+},
+onError: fail,
+});
+
+const submitting = createMutation.isPending || updateMutation.isPending;
+
+function set<K extends keyof Draft>(key: K, value: Draft[K]) {
+setDraft((prev) => ({...prev, [key]: value}));
+}
+
+function updateAttachment(index: number, patch: Partial<AnnouncementAttachment>) {
+setDraft((prev) => ({
+...prev,
+attachments: prev.attachments.map((a, i) => (i === index? {...a,...patch}: a)),
+}));
+}
+
+function handleSubmit(event: FormEvent) {
+event.preventDefault();
+const title = draft.title.trim();
+const content = draft.content.trim();
+if (!title) return setFormError('請輸入公告標題。');
+if (!content) return setFormError('請輸入公告內容。');
+
+const attachments: AnnouncementAttachment[] = [];
+for (const row of draft.attachments) {
+const name = row.name.trim();
+const url = row.url.trim();
+if (!name &&!url) continue;
+if (!name ||!url) return setFormError('附件需同時填寫名稱與連結。');
+let parsed: URL;
+try {
+parsed = new URL(url);
+} catch {
+return setFormError(`附件「${name}」的連結格式不正確。`);
+}
+if (parsed.protocol!== 'http:' && parsed.protocol!== 'https:') {
+return setFormError(`附件「${name}」的連結需以 http:// 或 https:// 開頭。`);
+}
+attachments.push({ name, url});
+}
+
+setFormError(null);
+const input: AnnouncementInput = {
+title,
+content,
+category: draft.category,
+pinned: draft.pinned,
+publisher: draft.publisher.trim(),
+publishingUnit: draft.publishingUnit.trim(),
+announcingUnit: draft.announcingUnit.trim(),
+attachments,
+};
+if (editing) {
+updateMutation.mutate({ id: editing.id, input});
+} else {
+createMutation.mutate({...input, publishTarget: draft.publishTarget});
+}
+}
+
+async function copyPreview() {
+try {
+await navigator.clipboard.writeText(discordPreview(draft, editing?.documentNo));
+setCopied(true);
+window.setTimeout(() => setCopied(false), 2000);
+} catch {
+setNotice({ kind: 'error', text: '複製失敗，請手動選取預覽文字。'});
+}
+}
+
+const categoryOptions: string[] = (
+ANNOUNCEMENT_CATEGORIES as readonly string[]
+).includes(draft.category)
+? [...ANNOUNCEMENT_CATEGORIES]
+: [...ANNOUNCEMENT_CATEGORIES, draft.category];
+
+const previewAttachments = draft.attachments.filter((a) => a.name.trim() || a.url.trim());
+
+return (
+<div className="flex flex-col gap-6">
+<div className="flex flex-wrap items-end justify-between gap-3">
+<div>
+<h2 className="flex items-center gap-2 font-heading text-2xl font-bold tracking-tight">
+<Megaphone className="size-5 text-neon" aria-hidden />
+公告管理
+</h2>
+<p className="mt-1 text-sm text-muted">
+共 {announcements.items.length} 則公告，可同步發布至 Discord。
+</p>
+</div>
+<div className="flex items-center gap-2">
+<Button
+variant="ghost"
+size="sm"
+onClick={() => void announcements.refetch()}
+disabled={announcements.isFetching}
+>
+<RefreshCw
+className={cn(announcements.isFetching && 'animate-spin')}
+aria-hidden
+/>
+重新整理
+</Button>
+<Button size="sm" onClick={openCreate}>
+<Plus aria-hidden />
+新增公告
+</Button>
+</div>
+</div>
+
+{notice? <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />: null}
+
+{formOpen? (
+<div
+ref={formRef}
+className="grid scroll-mt-24 items-start gap-4 lg:grid-cols-2"
+>
+{/* Create / edit form */}
+<Card>
+<CardHeader>
+<CardTitle>{editing? '編輯公告': '新增公告'}</CardTitle>
+{editing?.documentNo? (
+<p className="font-mono text-xs text-muted">{editing.documentNo}</p>
+): null}
+</CardHeader>
+<CardContent>
+<form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+<Field label="標題" htmlFor="ann-title" required>
+<input
+id="ann-title"
+className={inputClass}
+value={draft.title}
+onChange={(e) => set('title', e.target.value)}
+placeholder="公告標題"
+disabled={submitting}
+/>
+</Field>
+
+<div className="grid gap-4 sm:grid-cols-2">
+<Field label="分類" htmlFor="ann-category">
+<select
+id="ann-category"
+className={selectClass}
+value={draft.category}
+onChange={(e) => set('category', e.target.value)}
+disabled={submitting}
+>
+{categoryOptions.map((category) => (
+<option key={category} value={category}>
+{category}
+</option>
+))}
+</select>
+</Field>
+<Field label="置頂">
+<label className="flex h-[42px] cursor-pointer items-center gap-2.5 rounded border border-line bg-bg px-3 text-sm has-[:checked]:border-neon/60 has-[:checked]:text-neon">
+<input
+type="checkbox"
+className="size-4 accent-neon"
+checked={draft.pinned}
+onChange={(e) => set('pinned', e.target.checked)}
+disabled={submitting}
+/>
+<Pin className="size-4" aria-hidden />
+置頂顯示
+</label>
+</Field>
+</div>
+
+<Field
+label="內容"
+htmlFor="ann-content"
+required
+hint="內容將原樣顯示於網站與 Discord 訊息中，換行會保留。"
+>
+<textarea
+id="ann-content"
+className={cn(inputClass, 'min-h-40 resize-y leading-relaxed')}
+value={draft.content}
+onChange={(e) => set('content', e.target.value)}
+placeholder="公告內容…"
+disabled={submitting}
+/>
+</Field>
+
+<div className="grid gap-4 sm:grid-cols-3">
+<Field label="發布者" htmlFor="ann-publisher">
+<input
+id="ann-publisher"
+className={inputClass}
+value={draft.publisher}
+onChange={(e) => set('publisher', e.target.value)}
+placeholder="姓名 / 職稱"
+disabled={submitting}
+/>
+</Field>
+<Field label="發布單位" htmlFor="ann-publishing-unit">
+<input
+id="ann-publishing-unit"
+className={inputClass}
+value={draft.publishingUnit}
+onChange={(e) => set('publishingUnit', e.target.value)}
+placeholder="發布單位"
+disabled={submitting}
+/>
+</Field>
+<Field label="公告單位" htmlFor="ann-announcing-unit">
+<input
+id="ann-announcing-unit"
+className={inputClass}
+value={draft.announcingUnit}
+onChange={(e) => set('announcingUnit', e.target.value)}
+placeholder="公告單位"
+disabled={submitting}
+/>
+</Field>
+</div>
+
+<Field
+label="附件"
+hint={`最多 ${MAX_ATTACHMENTS} 個附件，名稱與連結需同時填寫。`}
+>
+<div className="flex flex-col gap-2">
+{draft.attachments.map((attachment, index) => (
+<div
+key={index}
+className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_1.4fr_auto]"
+>
+<input
+className={inputClass}
+value={attachment.name}
+onChange={(e) => updateAttachment(index, { name: e.target.value})}
+placeholder="附件名稱"
+aria-label={`附件 ${index + 1} 名稱`}
+disabled={submitting}
+/>
+<input
+className={cn(inputClass, 'col-span-2 sm:col-span-1')}
+value={attachment.url}
+onChange={(e) => updateAttachment(index, { url: e.target.value})}
+placeholder="https://…"
+aria-label={`附件 ${index + 1} 連結`}
+inputMode="url"
+disabled={submitting}
+/>
+<Button
+variant="ghost"
+size="icon"
+className="row-start-1 sm:row-start-auto"
+aria-label={`移除附件 ${index + 1}`}
+onClick={() =>
+set(
+'attachments',
+draft.attachments.filter((_, i) => i!== index),
+)
+}
+disabled={submitting}
+>
+<X aria-hidden />
+</Button>
+</div>
+))}
+<Button
+variant="outline"
+size="sm"
+className="self-start"
+onClick={() =>
+set('attachments', [...draft.attachments, { name: '', url: ''}])
+}
+disabled={submitting || draft.attachments.length >= MAX_ATTACHMENTS}
+>
+<Paperclip aria-hidden />
+新增附件（{draft.attachments.length}/{MAX_ATTACHMENTS}）
+</Button>
+</div>
+</Field>
+
+{editing? (
+<p className="text-xs leading-relaxed text-muted">
+編輯後如需更新 Discord 訊息，請在下方列表使用「重新發布至 Discord」。
+</p>
+): (
+<Field label="發布目標" htmlFor="ann-publish-target">
+<select
+id="ann-publish-target"
+className={selectClass}
+value={draft.publishTarget}
+onChange={(e) => set('publishTarget', e.target.value as PublishTarget)}
+disabled={submitting}
+>
+{(Object.keys(PUBLISH_TARGET_LABELS) as PublishTarget[]).map(
+(target) => (
+<option key={target} value={target}>
+{PUBLISH_TARGET_LABELS[target]}
+</option>
+),
+)}
+</select>
+</Field>
+)}
+
+{formError? <ErrorNote message={formError} />: null}
+
+<div className="flex flex-wrap gap-2">
+<Button type="submit" disabled={submitting}>
+{submitting? (
+<Loader2 className="animate-spin" aria-hidden />
+): editing? (
+<Check aria-hidden />
+): (
+<Send aria-hidden />
+)}
+{editing? '儲存變更': '發布公告'}
+</Button>
+<Button variant="outline" onClick={closeForm} disabled={submitting}>
+取消
+</Button>
+</div>
+</form>
+</CardContent>
+</Card>
+
+{/* Discord preview */}
+<Card className="lg:sticky lg:top-24">
+<CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+<CardTitle className="flex items-center gap-2 text-base">
+<MessageCircle className="size-4 text-neon" aria-hidden />
+Discord 預覽
+</CardTitle>
+<Button variant="ghost" size="sm" onClick={() => void copyPreview()}>
+{copied? <Check aria-hidden />: <Copy aria-hidden />}
+{copied? '已複製': '複製文字'}
+</Button>
+</CardHeader>
+<CardContent className="flex flex-col gap-3">
+<pre className="whitespace-pre-wrap break-words rounded border border-line bg-[#1e1f22] px-4 py-3 font-sans text-sm leading-relaxed text-[#dbdee1]">
+{discordPreview(draft, editing?.documentNo)}
+</pre>
+{!editing? (
+<p className="text-xs text-muted">文號（虛外字第 N 號）將於發布後自動產生。</p>
+): null}
+{previewAttachments.length > 0? (
+<div className="flex flex-col gap-1.5">
+<p className="text-xs font-medium text-muted">附件</p>
+<ul className="flex flex-col gap-1">
+{previewAttachments.map((attachment, index) => (
+<li
+key={index}
+className="flex items-center gap-2 text-sm text-muted"
+>
+<Paperclip className="size-3.5 shrink-0 text-neon" aria-hidden />
+<span className="truncate">
+{attachment.name.trim() || '（未命名附件）'}
+</span>
+{attachment.url.trim()? (
+<span className="truncate font-mono text-xs">
+{attachment.url.trim()}
+</span>
+): null}
+</li>
+))}
+</ul>
+</div>
+): null}
+</CardContent>
+</Card>
+</div>
+): null}
+
+{/* List */}
+{announcements.isPending? (
+<LoadingState label="載入公告中…" />
+): announcements.isError? (
+<Card className="flex flex-col items-start gap-3 px-6 py-8">
+<ErrorNote message={errorMessage(announcements.error)} />
+<Button variant="outline" size="sm" onClick={() => void announcements.refetch()}>
+<RefreshCw aria-hidden />
+重試
+</Button>
+</Card>
+): announcements.items.length === 0? (
+<EmptyState title="尚無公告" description="點「新增公告」發布第一則公告。" />
+): (
+<ul className="flex flex-col gap-3">
+{announcements.items.map((item) => {
+const date = formatDate(item.publishedAt?? item.createdAt);
+const body = item.content?? item.body;
+const meta = [item.publisher, item.publishingUnit, item.announcingUnit, date]
+.filter(Boolean)
+.join(' · ');
+const publishing =
+publishMutation.isPending && publishMutation.variables === item.id;
+const deleting =
+deleteMutation.isPending && deleteMutation.variables?.id === item.id;
+const hasDiscordMessage = Boolean(item.discordSynced || item.discordMessageId);
+const deleteBlocked = deleteScope === 'discord' &&!hasDiscordMessage;
+
+return (
+<li key={item.id}>
+<Card className="transition-colors hover:border-neon/40">
+<CardContent className="flex flex-col gap-3 py-5">
+<div className="flex flex-wrap items-center gap-2">
+{item.category? <Badge>{item.category}</Badge>: null}
+{item.pinned? (
+<Badge variant="outline">
+<Pin className="size-3" aria-hidden />
+置頂
+</Badge>
+): null}
+{item.discordSynced? (
+<Badge>
+<MessageCircle className="size-3" aria-hidden />
+已同步 Discord
+</Badge>
+): (
+<Badge variant="secondary">未同步 Discord</Badge>
+)}
+{item.edited? <Badge variant="secondary">已編輯</Badge>: null}
+{item.documentNo? (
+<span className="font-mono text-[11px] text-muted">
+{item.documentNo}
+</span>
+): null}
+{date? (
+<span className="ml-auto font-mono text-[11px] text-muted">
+{date}
+</span>
+): null}
+</div>
+
+<div>
+<h3 className="font-heading text-lg font-semibold leading-snug">
+{item.title}
+</h3>
+{meta? (
+<p className="mt-1 font-mono text-xs text-muted">{meta}</p>
+): null}
+{body? (
+<p className="mt-2 line-clamp-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">
+{body}
+</p>
+): null}
+{item.attachments && item.attachments.length > 0? (
+<ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+{item.attachments.map((attachment, index) => (
+<li key={index}>
+<a
+href={attachment.url}
+target="_blank"
+rel="noreferrer"
+className="inline-flex items-center gap-1.5 text-sm text-neon hover:underline"
+>
+<Paperclip className="size-3.5" aria-hidden />
+{attachment.name}
+</a>
+</li>
+))}
+</ul>
+): null}
+</div>
+
+<div className="flex flex-wrap gap-2 border-t border-line pt-3">
+<Button variant="outline" size="sm" onClick={() => openEdit(item)}>
+<Pencil aria-hidden />
+編輯
+</Button>
+<Button
+variant="outline"
+size="sm"
+onClick={() => publishMutation.mutate(item.id)}
+disabled={publishing}
+>
+{publishing? (
+<Loader2 className="animate-spin" aria-hidden />
+): (
+<Send aria-hidden />
+)}
+{item.discordSynced? '重新發布至 Discord': '發布至 Discord'}
+</Button>
+<Button
+variant="outline"
+size="sm"
+className="ml-auto border-red-500/40 text-red-300 hover:border-red-400 hover:text-red-200"
+onClick={() => {
+setDeletingId(deletingId === item.id? null: item.id);
+setDeleteScope(hasDiscordMessage? 'both': 'site');
+}}
+aria-expanded={deletingId === item.id}
+>
+<Trash2 aria-hidden />
+刪除
+</Button>
+</div>
+
+{deletingId === item.id? (
+<div className="flex flex-col gap-3 rounded border border-red-500/40 bg-red-500/5 px-4 py-3">
+<p className="text-sm leading-relaxed">
+確定要刪除「{item.title}」嗎？此操作無法復原。
+</p>
+<div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+<Field
+label="刪除範圍"
+htmlFor={`delete-scope-${item.id}`}
+hint={
+deleteBlocked
+? '此公告尚未同步至 Discord，沒有可刪除的 Discord 訊息。'
+: DELETE_SCOPE_HINTS[deleteScope]
+}
+className="flex-1"
+>
+<select
+id={`delete-scope-${item.id}`}
+className={selectClass}
+value={deleteScope}
+onChange={(e) => setDeleteScope(e.target.value as DeleteScope)}
+disabled={deleting}
+>
+{(Object.keys(DELETE_SCOPE_LABELS) as DeleteScope[]).map(
+(scope) => (
+<option key={scope} value={scope}>
+{DELETE_SCOPE_LABELS[scope]}
+</option>
+),
+)}
+</select>
+</Field>
+<div className="flex gap-2">
+<Button
+size="sm"
+className="bg-red-500 text-white shadow-none hover:bg-red-400"
+onClick={() =>
+deleteMutation.mutate({ id: item.id, scope: deleteScope})
+}
+disabled={deleting || deleteBlocked}
+>
+{deleting? (
+<Loader2 className="animate-spin" aria-hidden />
+): (
+<Trash2 aria-hidden />
+)}
+確認刪除
+</Button>
+<Button
+variant="outline"
+size="sm"
+onClick={() => setDeletingId(null)}
+disabled={deleting}
+>
+取消
+</Button>
+</div>
+</div>
+</div>
+): null}
+</CardContent>
+</Card>
+</li>
+);
+})}
+</ul>
+)}
+</div>
+);
+}
