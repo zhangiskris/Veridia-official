@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
@@ -62,6 +62,8 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
   const [form, setForm] = useState<Record<string, string | boolean> | null>(null);
   const [blocks, setBlocks] = useState<PageBlock[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const scrollToForm = () => requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey });
@@ -108,6 +110,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
     setForm(initial);
     setBlocks([]);
     setEditingId(null);
+    scrollToForm();
   }
 
   function startEdit(item: Record<string, unknown>) {
@@ -116,6 +119,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
     setForm(initial);
     setBlocks(Array.isArray(item.blocks) ? (item.blocks as PageBlock[]) : []);
     setEditingId(String(item.id));
+    scrollToForm();
   }
 
   return (
@@ -136,7 +140,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
       {list.isError ? <ErrorNote message={errorMessage(list.error)} /> : null}
 
       {form ? (
-        <Card className="px-5 py-5">
+        <Card ref={formRef} className="scroll-mt-24 px-5 py-5">
           <p className="mb-4 font-heading text-lg font-bold">
             {editingId ? `編輯${config.title}` : `新增${config.title}`}
           </p>
