@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
+import { useSiteConfig } from '../lib/api';
+import { cn } from '../lib/utils';
+import { Button } from './ui/button';
+
+// TODO: dynamic custom pages in nav. Once the server exposes a page-list
+// endpoint (e.g. GET /api/pages returning [{ slug, title }]), fetch it with
+// react-query here and append { to: `/p/${slug}`, label: title } entries.
+// Skipped for now because that endpoint may not exist yet.
+const NAV_ITEMS = [
+  { to: '/', label: '首頁', end: true },
+  { to: '/wiki', label: '百科', end: false },
+  { to: '/allies', label: '邦交國', end: false },
+  { to: '/forms', label: '申請表單', end: false },
+] as const;
+
+function navLinkClass({ isActive }: { isActive: boolean }) {
+  return cn(
+    'rounded px-3 py-2 text-sm transition-colors hover:text-neon',
+    isActive ? 'text-neon' : 'text-muted',
+  );
+}
+
+export function Layout() {
+  const { config } = useSiteConfig();
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+
+  return (
+    <div className="flex min-h-screen flex-col bg-bg font-sans text-ink">
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link to="/" className="flex items-baseline gap-2" onClick={() => setOpen(false)}>
+            <span className="font-heading text-base font-bold tracking-tight sm:text-lg">
+              {config.nationName}
+            </span>
+            <span className="font-mono text-xs font-bold tracking-[0.2em] text-neon">
+              {config.code ?? 'VDR'}
+            </span>
+          </Link>
+
+          <nav className="hidden items-center gap-1 md:flex" aria-label="主選單">
+            {NAV_ITEMS.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass}>
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-expanded={open}
+            aria-label={open ? '關閉選單' : '開啟選單'}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <X aria-hidden /> : <Menu aria-hidden />}
+          </Button>
+        </div>
+
+        {open ? (
+          <nav
+            className="border-t border-line px-4 py-3 md:hidden"
+            aria-label="行動版主選單"
+            key={location.pathname}
+          >
+            <ul className="flex flex-col">
+              {NAV_ITEMS.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      cn(navLinkClass({ isActive }), 'block py-3 text-base')
+                    }
+                    onClick={() => setOpen(false)}
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+        <Outlet />
+      </main>
+
+      <footer className="border-t border-line">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>
+            <span className="font-heading font-semibold text-ink">{config.nationName}</span>
+            {config.nationNameEn ? (
+              <span className="ml-2 font-mono text-xs">{config.nationNameEn}</span>
+            ) : null}
+          </p>
+          <p className="font-mono text-xs">
+            © {new Date().getFullYear()} {config.code ?? 'VDR'} · Official Website
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

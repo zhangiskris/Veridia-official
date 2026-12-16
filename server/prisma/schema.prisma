@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  user
+}
+
+model User {
+  id          String           @id @default(cuid())
+  email       String?          @unique
+  discordId   String           @unique
+  discordName String
+  avatar      String?
+  role        UserRole         @default(user)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  submissions FormSubmission[]
+}
+
+model DiscordRole {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  color       String?
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model DiscordMember {
+  id          String   @id @default(cuid())
+  discordId   String   @unique
+  displayName String
+  note        String?
+  roleIds     String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Announcement {
+  id               String   @id @default(cuid())
+  title            String
+  documentNo       String
+  content          String
+  // Category values (validated with Zod at the API layer): 公告 | 政策 | 活動 | 外交 | 其他
+  category         String   @default("公告")
+  pinned           Boolean  @default(false)
+  publisher        String
+  publishingUnit   String
+  announcingUnit   String
+  publishedAt      DateTime @default(now())
+  edited           Boolean  @default(false)
+  discordSynced    Boolean  @default(false)
+  discordMessageId String?
+  discordChannelId String?
+  attachments      Json     @default("[]")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([pinned, publishedAt])
+  @@index([category])
+}
+
+model NationalSymbol {
+  id          String   @id @default(cuid())
+  name        String
+  // Category values: 國旗 | 國徽 | 其他
+  category    String   @default("其他")
+  imageUrl    String
+  description String?
+  meaning     String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sortOrder])
+}
+
+model WikiEntry {
+  id              String    @id @default(cuid())
+  title           String
+  category        String
+  subtitle        String?
+  establishedDate DateTime?
+  summary         String?
+  content         String
+  sortOrder       Int       @default(0)
+  sourceUrl       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([category, sortOrder])
+}
+
+model DiplomaticRelation {
+  id          String   @id @default(cuid())
+  countryName String
+  visaStatus  String
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sortOrder])
+}
+
+model CustomPage {
+  id        String   @id @default(cuid())
+  title     String
+  slug      String   @unique
+  subtitle  String?
+  published Boolean  @default(false)
+  showInNav Boolean  @default(false)
+  sortOrder Int      @default(0)
+  blocks    Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, sortOrder])
+}
+
+model FormTemplate {
+  id          String           @id @default(cuid())
+  title       String
+  slug        String           @unique
+  english     String?
+  category    String?
+  description String?
+  intro       String?
+  nameField   String?
+  discordField String?
+  standalone  Boolean          @default(false)
+  published   Boolean          @default(false)
+  sortOrder   Int              @default(0)
+  // Array of field definitions: { key, label, type, required, placeholder?, options?, helpText? }
+  fields      Json             @default("[]")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  submissions FormSubmission[]
+
+  @@index([published, sortOrder])
+}
+
+model FormSubmission {
+  id              String       @id @default(cuid())
+  templateId      String
+  template        FormTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  formType        String?
+  formSlug        String
+  applicantName   String
+  discordHandle   String
+  answers         Json         @default("{}")
+  // Status values (validated with Zod at the API layer): 待審核 | 審核中 | 已通過 | 已駁回
+  status          String       @default("待審核")
+  adminNote       String?
+  submitterUserId String?
+  submitter       User?        @relation(fields: [submitterUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([templateId, status])
+  @@index([formSlug, createdAt])
+}
+
+model SiteConfig {
+  // Singleton row: always id = 1.
+  id                Int       @id @default(1)
+  nationName        String
+  motto             String
+  intro             String
+  foundedDate       DateTime?
+  discordInviteUrl  String?
+  wikiUrl           String?
+  discordChannelId  String?
+  discordSupportUrl String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}

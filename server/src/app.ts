@@ -1,0 +1,203 @@
+import cors from 'cors';
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
+import { z } from 'zod';
+import { getPrisma } from './db';
+import { defaultSiteConfig } from './defaults';
+
+const slugSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'invalid slug');
+
+function allowedOrigins(): string[] {
+  const raw = process.env.WEB_ORIGIN?.trim();
+  if (!raw) {
+    return ['http://localhost:3000'];
+  }
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+type AsyncHandler = (req: Request, res: Response) => Promise<void>;
+
+function wrap(handler: AsyncHandler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    handler(req, res).catch(next);
+  };
+}
+
+/** Sends 503 when the database is not configured; returns prisma otherwise. */
+function requirePrisma(res: Response) {
+  const prisma = getPrisma();
+  if (!prisma) {
+    res.status(503).json({ error: 'database not configured' });
+    return null;
+  }
+  return prisma;
+}
+
+function parseSlug(req: Request, res: Response): string | null {
+  const parsed = slugSchema.safeParse(req.params.slug);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'invalid slug' });
+    return null;
+  }
+  return parsed.data;
+}
+
+export function createApp(): Express {
+  const app = express();
+  const origins = allowedOrigins();
+
+  app.disable('x-powered-by');
+  app.use(
+    cors({
+      credentials: true,
+      origin(origin, callback) {
+        // Non-browser clients (curl, health checks) send no Origin.
+        if (!origin || origins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/healthz', (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
+
+  app.get(
+    '/api/site-config',
+    wrap(async (_req, res) => {
+      const prisma = getPrisma();
+      if (!prisma) {
+        res.json(defaultSiteConfig);
+        return;
+      }
+      const config = await prisma.siteConfig.findUnique({ where: { id: 1 } });
+      res.json(config ?? defaultSiteConfig);
+    }),
+  );
+
+  app.get(
+    '/api/announcements',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const announcements = await prisma.announcement.findMany({
+        orderBy: [{ pinned: 'desc' }, { publishedAt: 'desc' }],
+      });
+      res.json(announcements);
+    }),
+  );
+
+  app.get(
+    '/api/symbols',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const symbols = await prisma.nationalSymbol.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      res.json(symbols);
+    }),
+  );
+
+  app.get(
+    '/api/wiki',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const entries = await prisma.wikiEntry.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      res.json(entries);
+    }),
+  );
+
+  app.get(
+    '/api/allies',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const allies = await prisma.diplomaticRelation.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      res.json(allies);
+    }),
+  );
+
+  app.get(
+    '/api/pages/:slug',
+    wrap(async (req, res) => {
+      const slug = parseSlug(req, res);
+      if (!slug) return;
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const page = await prisma.customPage.findFirst({
+        where: { slug, published: true },
+      });
+      if (!page) {
+        res.status(404).json({ error: 'page not found' });
+        return;
+      }
+      res.json(page);
+    }),
+  );
+
+  app.get(
+    '/api/forms',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const forms = await prisma.formTemplate.findMany({
+        where: { published: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      res.json(forms);
+    }),
+  );
+
+  app.get(
+    '/api/forms/:slug',
+    wrap(async (req, res) => {
+      const slug = parseSlug(req, res);
+      if (!slug) return;
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const form = await prisma.formTemplate.findFirst({
+        where: { slug, published: true },
+      });
+      if (!form) {
+        res.status(404).json({ error: 'form not found' });
+        return;
+      }
+      res.json(form);
+    }),
+  );
+
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({ error: 'not found' });
+  });
+
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(error);
+    if (res.headersSent) {
+      return;
+    }
+    res.status(500).json({ error: 'internal server error' });
+  });
+
+  return app;
+}
