@@ -267,6 +267,19 @@ export function FormDetailPage() {
         title={form.data.title ?? form.data.name ?? form.data.slug}
         description={form.data.description ?? form.data.intro ?? undefined}
       />
+      {form.data.intro && form.data.intro !== form.data.description ? (
+        <p className="mb-6 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-muted">
+          {form.data.intro.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+            /^https?:\/\//.test(part) ? (
+              <a key={i} href={part} target="_blank" rel="noreferrer" className="break-all text-neon underline">
+                {part}
+              </a>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+      ) : null}
 
       {result ? (
         <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
