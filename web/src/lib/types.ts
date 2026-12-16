@@ -31,6 +31,7 @@ export interface Announcement {
   publishingUnit?: string;
   announcingUnit?: string;
   pinned?: boolean;
+  isUrgent?: boolean;
   documentNo?: string;
   content?: string;
   body?: string;
@@ -56,6 +57,7 @@ export interface AnnouncementInput {
   content: string;
   category: string;
   pinned: boolean;
+  isUrgent: boolean;
   publisher: string;
   publishingUnit: string;
   announcingUnit: string;

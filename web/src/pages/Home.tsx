@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, FileText, Flag, Headset, Megaphone } from 'lucide-react';
+import { ArrowRight, CalendarDays, FileText, Flag, Headset, Megaphone, Siren } from 'lucide-react';
 import { useAnnouncements, useSiteConfig, useSymbols } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
@@ -103,6 +103,12 @@ export function HomePage() {
                       <CardHeader>
                         <div className="flex flex-wrap items-center gap-2">
                           {item.category ? <Badge>{item.category}</Badge> : null}
+                          {item.isUrgent ? (
+                            <Badge className="border-red-500/60 bg-red-500/10 text-red-300">
+                              <Siren className="size-3" aria-hidden />
+                              緊急
+                            </Badge>
+                          ) : null}
                           {item.documentNo ? (
                             <span className="font-mono text-[11px] text-muted">{item.documentNo}</span>
                           ) : null}

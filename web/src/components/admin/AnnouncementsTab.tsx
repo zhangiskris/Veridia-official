@@ -12,6 +12,7 @@ Pin,
 Plus,
 RefreshCw,
 Send,
+Siren,
 Trash2,
 X,
 } from 'lucide-react';
@@ -37,7 +38,7 @@ import { Card, CardContent, CardHeader, CardTitle} from '../ui/card';
 import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type Notice} from './fields';
 
 const MAX_ATTACHMENTS = 5;
-const DIVIDER = '━━━━━━━━━━━━━━━━━━';
+const DIVIDER = '= '.repeat(19) + '=';
 
 const PUBLISH_TARGET_LABELS: Record<PublishTarget, string> = {
 site: '僅發布至網站',
@@ -62,6 +63,7 @@ title: string;
 content: string;
 category: string;
 pinned: boolean;
+isUrgent: boolean;
 publisher: string;
 publishingUnit: string;
 announcingUnit: string;
@@ -74,6 +76,7 @@ title: '',
 content: '',
 category: '公告',
 pinned: false,
+isUrgent: false,
 publisher: '',
 publishingUnit: '',
 announcingUnit: '',
@@ -87,6 +90,7 @@ title: item.title?? '',
 content: item.content?? item.body?? '',
 category: item.category?? '公告',
 pinned: Boolean(item.pinned),
+isUrgent: Boolean(item.isUrgent),
 publisher: item.publisher?? '',
 publishingUnit: item.publishingUnit?? '',
 announcingUnit: item.announcingUnit?? '',
@@ -97,17 +101,22 @@ publishTarget: 'both',
 
 /** The exact message format posted to Discord. */
 function discordPreview(draft: Draft, documentNo?: string): string {
-const docLine = documentNo
+const docNo = documentNo
 ? documentNo.includes('虛外字')
-? documentNo
+? documentNo.replace(/\s*號$/, ' 號')
 : `虛外字第 ${documentNo} 號`
-: '虛外字第 YYYYMMDD-N 號';
+: '虛外字第 YYYYMMDD-NN 號';
+const title = draft.isUrgent? '【VDR國家重要公告】': '【VDR國家發展公告】';
 return [
+`__**${title}**__`,
 '',
-docLine,
+`條約編號：${docNo}`,
 DIVIDER,
+'',
 draft.content.trim() || '（公告內容）',
+'',
 DIVIDER,
+'',
 `發布者：${draft.publisher.trim() || '（未填）'}`,
 `發布單位：${draft.publishingUnit.trim() || '（未填）'}`,
 `公告單位：${draft.announcingUnit.trim() || '（未填）'}`,
@@ -288,6 +297,7 @@ title,
 content,
 category: draft.category,
 pinned: draft.pinned,
+isUrgent: draft.isUrgent,
 publisher: draft.publisher.trim(),
 publishingUnit: draft.publishingUnit.trim(),
 announcingUnit: draft.announcingUnit.trim(),
@@ -376,7 +386,7 @@ disabled={submitting}
 />
 </Field>
 
-<div className="grid gap-4 sm:grid-cols-2">
+<div className="grid gap-4 sm:grid-cols-3">
 <Field label="分類" htmlFor="ann-category">
 <select
 id="ann-category"
@@ -404,6 +414,37 @@ disabled={submitting}
 <Pin className="size-4" aria-hidden />
 置頂顯示
 </label>
+</Field>
+<Field label="緊急公告">
+<button
+type="button"
+role="switch"
+aria-checked={draft.isUrgent}
+onClick={() => set('isUrgent', !draft.isUrgent)}
+disabled={submitting}
+className={cn(
+'flex h-[42px] w-full cursor-pointer items-center gap-2.5 rounded border px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+draft.isUrgent
+? 'border-red-500/70 bg-red-500/10 text-red-300'
+: 'border-line bg-bg text-muted hover:text-ink',
+)}
+>
+<span
+className={cn(
+'relative h-5 w-9 shrink-0 rounded-full transition-colors',
+draft.isUrgent? 'bg-red-500': 'bg-line',
+)}
+>
+<span
+className={cn(
+'absolute top-0.5 size-4 rounded-full bg-white transition-all',
+draft.isUrgent? 'left-[18px]': 'left-0.5',
+)}
+/>
+</span>
+<Siren className="size-4" aria-hidden />
+{draft.isUrgent? '緊急公告開啟': '緊急公告'}
+</button>
 </Field>
 </div>
 
@@ -646,6 +687,12 @@ return (
 <Badge variant="outline">
 <Pin className="size-3" aria-hidden />
 置頂
+</Badge>
+): null}
+{item.isUrgent? (
+<Badge className="border-red-500/60 bg-red-500/10 text-red-300">
+<Siren className="size-3" aria-hidden />
+緊急
 </Badge>
 ): null}
 {item.discordSynced? (

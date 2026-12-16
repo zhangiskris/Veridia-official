@@ -52,6 +52,7 @@ model Announcement {
   // Category values (validated with Zod at the API layer): 公告 | 政策 | 活動 | 外交 | 其他
   category         String   @default("公告")
   pinned           Boolean  @default(false)
+  isUrgent         Boolean  @default(false)
   publisher        String
   publishingUnit   String
   announcingUnit   String

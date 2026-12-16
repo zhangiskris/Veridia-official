@@ -11,6 +11,7 @@ export function webhookUrl(): string | null {
 export interface AnnouncementLike {
   documentNo: string;
   content: string;
+  isUrgent?: boolean;
   publisher: string;
   publishingUnit: string;
   announcingUnit: string;
@@ -34,10 +35,15 @@ export function parseAttachments(value: unknown): Attachment[] {
     .slice(0, 5);
 }
 
+const ANNOUNCEMENT_DIVIDER = '= '.repeat(19) + '=';
+
 /** Exact Discord announcement format; content truncated to fit 2000 chars. */
 export function formatAnnouncement(a: AnnouncementLike): string {
-  const header = `【𝐕𝐃𝐑國家發展公告】 ${a.documentNo}\n━━━━━━━━━━━━━━━━━━\n`;
-  const footer = `\n━━━━━━━━━━━━━━━━━━\n發布者：${a.publisher}\n發布單位：${a.publishingUnit}\n公告單位：${a.announcingUnit}`;
+  const title = a.isUrgent ? '【VDR國家重要公告】' : '【VDR國家發展公告】';
+  // DB 文號為「虛外字第 YYYYMMDD-NN號」，Discord 訊息中號前加空格。
+  const documentNo = a.documentNo.replace(/\s*號$/, ' 號');
+  const header = `__**${title}**__\n\n條約編號：${documentNo}\n${ANNOUNCEMENT_DIVIDER}\n\n`;
+  const footer = `\n\n${ANNOUNCEMENT_DIVIDER}\n\n發布者：${a.publisher}\n發布單位：${a.publishingUnit}\n公告單位：${a.announcingUnit}`;
   const limit = 2000 - header.length - footer.length;
   let content = a.content;
   if (content.length > limit) {

@@ -17,6 +17,7 @@ const createSchema = z.object({
   content: z.string().min(1).max(20000),
   category: z.enum(CATEGORIES).default('公告'),
   pinned: z.boolean().default(false),
+  isUrgent: z.boolean().default(false),
   publisher: z.string().min(1).max(100),
   publishingUnit: z.string().min(1).max(100),
   announcingUnit: z.string().min(1).max(100),
