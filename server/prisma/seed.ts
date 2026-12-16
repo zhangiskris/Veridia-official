@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 type FormField = {
   key: string;
   label: string;
-  type: 'text' | 'textarea' | 'select' | 'date' | 'email' | 'url' | 'number';
+  type: 'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'date' | 'email' | 'url' | 'number' | 'files';
   required: boolean;
   placeholder?: string;
   options?: string[];
@@ -132,6 +132,37 @@ const formTemplates: FormSeed[] = [
       { key: 'expectedReply', label: '希望的回覆方式', type: 'select', required: false, options: ['Discord 私訊', '公開回覆', '不需回覆'] },
     ],
   },
+  {
+    title: '居留證申請',
+    slug: 'residency',
+    english: 'Long-term Residency Permit',
+    category: '公民事務',
+    description: 'VDR 長期居留許可申請書。',
+    intro: '請完整填寫以下三部分，審核結果將透過 Discord 通知。居留權不等於國籍。',
+    nameField: '申請人代號／常用暱稱',
+    discordField: 'Discord 帳號',
+    sortOrder: 7,
+    fields: [
+      { key: 'entity', label: '【第一部分】所屬主要實體（或其他微國家，若無請填「獨立個體」）', type: 'text', required: true },
+      { key: 'languages', label: '語言能力', type: 'text', required: true, placeholder: '例如：繁體中文、英文' },
+      { key: 'duration', label: '申請居留時長', type: 'text', required: true, placeholder: '例如：西元2026年3月14日至西元2027年12月21日，或永久' },
+      { key: 'avatar', label: '頭像', type: 'files', required: false, helpText: '上傳頭像圖片（需檔案上傳啟用，否則請於 Discord 客服補交）' },
+      { key: 'birthday', label: '生日（西元年，可選擇保密或顯示）', type: 'text', required: false, placeholder: '例如：2000/01/01（顯示）或保密' },
+      { key: 'multipleNationality', label: '是否擁有多重國籍？', type: 'radio', required: true, options: ['是', '否'] },
+      { key: 'residencyType', label: '【第二部分】居留類型申請', type: 'radio', required: true, options: ['居住居留（擁有或無他國國籍者常居住至此）', '長期居留（單純參與社群、不介入國家任何事務）', '技術外勞（提供程式、設計或百科維護支援）', '外交人員（他國派駐 VDR 之聯絡官）', '榮譽嘉賓（受邀之重要人士）'] },
+      { key: 'nationalities', label: '若擁有他國國籍，請告知全部國籍', type: 'text', required: false },
+      { key: 'motivation', label: '申請居留之動機與目的', type: 'textarea', required: true },
+      { key: 'violations', label: '是否曾參與任何組織、社群或其他微國家之惡意破壞、騷擾、詐欺或其他重大違規行為？（若有請詳細說明）', type: 'textarea', required: true },
+      { key: 'ideology', label: '目前的國際理念', type: 'text', required: true, placeholder: '例如：中立、技術至上、反戰爭' },
+      { key: 'understandNotCitizenship', label: '【第三部分】您是否理解「居留權」不等於「國籍」？', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'understandNoVote', label: '我理解我將不具備 VDR 國民身份，亦無權參與 VDR 的內政投票。', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'understandNoDiplomacy', label: '您是否理解居留者不具備 VDR 國際外交代表權？', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'promiseNoSpeak', label: '我承諾在未經總統授權下，不在國際場合代表 VDR 發言。', type: 'checkbox', required: true, options: ['是'] },
+      { key: 'agreeRules', label: '您是否同意遵守《VDR 伺服器管理規範》及相關法律？', type: 'checkbox', required: true, options: ['同意'] },
+      { key: 'originalIdDoc', label: '（僅限擁有原國籍者）您是否擁有原國籍任何身份文件？（若有請附上文件）', type: 'files', required: false },
+    ],
+  },
+
 ];
 
 async function main(): Promise<void> {
