@@ -5,7 +5,15 @@ export function botToken(): string | null {
 }
 
 export function webhookUrl(): string | null {
-  return process.env.DISCORD_WEBHOOK_URL?.trim() || null;
+  const url =
+    process.env.DISCORD_WEBHOOK_URL?.trim() ||
+    process.env.DISCORD_CHANNEL_URL?.trim() ||
+    null;
+  // Only accept real Discord webhook URLs, so a channel link pasted under
+  // the alias name can never be POSTed to by mistake.
+  return url && /^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\//.test(url)
+    ? url
+    : null;
 }
 
 export interface AnnouncementLike {
