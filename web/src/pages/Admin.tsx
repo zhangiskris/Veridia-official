@@ -218,12 +218,7 @@ export function AdminPage() {
       <div>
         <PageHeading eyebrow="Admin" title="管理後台" />
         <FadeUp>
-          <LoginCard
-            onLoggedIn={async () => {
-              const result = await me.refetch();
-              return Boolean(result.data);
-            }}
-          />
+          <LoginCard />
         </FadeUp>
       </div>
     );

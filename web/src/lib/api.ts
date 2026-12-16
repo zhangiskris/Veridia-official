@@ -315,10 +315,6 @@ export function useMe() {
 }
 
 export const authApi = {
-  requestCode: (discordId: string) =>
-    adminFetch<unknown>('/api/auth/code/request', jsonInit('POST', { discordId })),
-  verifyCode: (discordId: string, code: string) =>
-    adminFetch<unknown>('/api/auth/code/verify', jsonInit('POST', { discordId, code })),
   logout: () => adminFetch<unknown>('/api/auth/logout', { method: 'POST' }),
 };
 

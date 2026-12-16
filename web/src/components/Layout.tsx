@@ -104,8 +104,11 @@ export function Layout() {
               <span className="ml-2 font-mono text-xs">{config.nationNameEn}</span>
             ) : null}
           </p>
-          <p className="font-mono text-xs">
-            © {new Date().getFullYear()} {config.code ?? 'VDR'} · Official Website
+          <p className="flex items-center gap-4 font-mono text-xs">
+            <span>© {new Date().getFullYear()} {config.code ?? 'VDR'} · Official Website</span>
+            <Link to="/admin" className="text-muted transition-colors hover:text-neon">
+              管理員登入
+            </Link>
           </p>
         </div>
       </footer>
