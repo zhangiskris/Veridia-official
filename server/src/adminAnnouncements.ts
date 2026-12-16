@@ -43,7 +43,7 @@ async function nextDocumentNo(prisma: PrismaClient): Promise<string> {
     const match = row.documentNo.match(new RegExp(`虛外字第\\s*${today}-(\\d+)\\s*號`));
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `虛外字第 ${today}-${max + 1} 號`;
+  return `虛外字第 ${today}-${String(max + 1).padStart(2, '0')}號`;
 }
 
 async function resolveChannelId(prisma: PrismaClient): Promise<string | null> {
