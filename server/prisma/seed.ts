@@ -212,14 +212,45 @@ async function main(): Promise<void> {
   }
 
   const allies = [
-    { countryName: '範例盟國（sample）', visaStatus: '免簽證（範例）', sortOrder: 1 },
+    { countryName: '薩爾多利亞共和國', visaStatus: '免簽一百二十天', sortOrder: 1 },
+    { countryName: '厂万共和國', visaStatus: '免簽九十天', sortOrder: 2 },
+    { countryName: '新亞市', visaStatus: '免簽九十天', sortOrder: 3 },
+    { countryName: '大鮭民主聯邦共和國', visaStatus: '落地簽證', sortOrder: 4 },
+    { countryName: '堪察加人民共和國', visaStatus: '落地簽證', sortOrder: 5 },
+    { countryName: '培根共和國', visaStatus: '落地簽證', sortOrder: 6 },
+    { countryName: '大斯皇帝國', visaStatus: '落地簽證', sortOrder: 7 },
+    { countryName: '北歐聯盟', visaStatus: '落地簽證', sortOrder: 8 },
+    { countryName: '坦克帝國', visaStatus: '落地簽證', sortOrder: 9 },
+    { countryName: '糰糰帝國', visaStatus: '落地簽證', sortOrder: 10 },
+    { countryName: '蕉貓民國', visaStatus: '落地簽證', sortOrder: 11 },
+    { countryName: '青青石共和國', visaStatus: '落地簽證', sortOrder: 12 },
+    { countryName: '斯堪維斯坦公國', visaStatus: '落地簽證', sortOrder: 13 },
+    { countryName: '維斯托格勒社會主義共和國', visaStatus: '落地簽證', sortOrder: 14 },
+    { countryName: '壅卿社會主義人民共和國', visaStatus: '落地簽證', sortOrder: 15 },
+    { countryName: '楓華民主共和國', visaStatus: '落地簽證（特殊情況需提前簽證）', sortOrder: 16 },
+    { countryName: '南江第二共和國', visaStatus: '落地簽證', sortOrder: 17 },
+    { countryName: '荷月聯合帝國', visaStatus: '落地簽證', sortOrder: 18 },
+    { countryName: '雷本民主共和國', visaStatus: '落地簽證', sortOrder: 19 },
+    { countryName: '飛魚國', visaStatus: '落地簽證', sortOrder: 20 },
+    { countryName: '聯合協定社會主義共和國', visaStatus: '落地簽證', sortOrder: 21 },
+    { countryName: '大洋民主聯邦國', visaStatus: '落地簽證', sortOrder: 22 },
+    { countryName: '斯特蘭德聯邦共和國', visaStatus: '落地簽證', sortOrder: 23 },
+    { countryName: '滄吳帝國', visaStatus: '落地簽證', sortOrder: 24 },
+    { countryName: '和曦民國', visaStatus: '落地簽證', sortOrder: 25 },
+    { countryName: '大日耳曼帝國', visaStatus: '落地簽證', sortOrder: 26 },
+    { countryName: '阿爾曼蘇丹國', visaStatus: '落地簽證', sortOrder: 27 },
+    { countryName: '利亞比帝民主共和國', visaStatus: '落地簽證', sortOrder: 28 },
+    { countryName: '華溪利西亞人民民主共和國', visaStatus: '落地簽證', sortOrder: 29 },
   ];
+  await prisma.diplomaticRelation.deleteMany({ where: { countryName: { contains: '範例' } } });
   for (const ally of allies) {
     const existing = await prisma.diplomaticRelation.findFirst({
       where: { countryName: ally.countryName },
     });
     if (!existing) {
       await prisma.diplomaticRelation.create({ data: ally });
+    } else {
+      await prisma.diplomaticRelation.update({ where: { id: existing.id }, data: ally });
     }
   }
 
