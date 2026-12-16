@@ -58,6 +58,11 @@ export function parseCookies(req: Request): Record<string, string> {
   return out;
 }
 
+function cookieSameSite(): 'none' | 'lax' {
+  // web 與 api 是不同 onrender.com 子網域（跨站），session cookie 需 SameSite=None 才能在 fetch 帶上
+  return cookieSecure() ? 'none' : 'lax';
+}
+
 function cookieSecure(): boolean {
   const origin = process.env.API_ORIGIN ?? '';
   if (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')) return false;
@@ -68,14 +73,14 @@ export function setSessionCookie(res: Response, token: string): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: cookieSecure(),
-    sameSite: 'lax',
+    sameSite: cookieSameSite(),
     path: '/',
     maxAge: SESSION_TTL_MS,
   });
 }
 
 export function clearSessionCookie(res: Response): void {
-  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: 'lax', path: '/' });
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: cookieSameSite(), path: '/' });
 }
 
 export function createState(): { state: string; cookieValue: string } | null {
@@ -89,7 +94,7 @@ export function setStateCookie(res: Response, value: string): void {
   res.cookie(STATE_COOKIE, value, {
     httpOnly: true,
     secure: cookieSecure(),
-    sameSite: 'lax',
+    sameSite: cookieSameSite(),
     path: '/',
     maxAge: 10 * 60 * 1000,
   });
@@ -105,5 +110,5 @@ export function verifyState(req: Request, state: string | undefined): boolean {
 }
 
 export function clearStateCookie(res: Response): void {
-  res.clearCookie(STATE_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: 'lax', path: '/' });
+  res.clearCookie(STATE_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: cookieSameSite(), path: '/' });
 }
