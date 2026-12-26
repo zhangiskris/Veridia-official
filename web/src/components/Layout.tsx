@@ -39,7 +39,7 @@ export function Layout() {
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
             <img
-              src="/emblem.svg"
+              src={`${import.meta.env.BASE_URL}emblem.svg`}
               alt=""
               aria-hidden
               width={35}

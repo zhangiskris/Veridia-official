@@ -127,7 +127,7 @@ export function HomePage() {
                 // 國徽改用站內去背版，貼合深色卡片；DB 資料不動
                 const image =
                   (symbol.category ?? symbol.type) === '國徽'
-                    ? '/emblem.svg'
+                    ? `${import.meta.env.BASE_URL}emblem.svg`
                     : (symbol.imageUrl ?? symbol.url);
                 return (
                   <li key={symbol.id}>
