@@ -175,6 +175,12 @@ export function createAdminFormsRouter(): Router {
     }),
   );
 
+  /**
+   * Delete a form template. With submissions present this is a force
+   * delete: the client must send { force: true, confirmTitle } where
+   * confirmTitle exactly matches the form title, and all submissions are
+   * deleted with the form in one transaction (schema also cascades).
+   */
   router.delete(
     '/:id',
     wrap(async (req, res) => {
@@ -187,13 +193,38 @@ export function createAdminFormsRouter(): Router {
         res.status(404).json({ error: 'form not found' });
         return;
       }
-      if (existing._count.submissions > 0) {
-        res.status(409).json({ error: '此表單已有申請紀錄，請改為取消發布而非刪除' });
-        return;
+      const submissionCount = existing._count.submissions;
+      const body = (req.body ?? {}) as { force?: unknown; confirmTitle?: unknown };
+      if (submissionCount > 0) {
+        if (body.force !== true) {
+          res.status(409).json({
+            error: `此表單已有 ${submissionCount} 筆申請，強制刪除會一併刪除全部申請，無法復原`,
+            submissionCount,
+            requiresForce: true,
+          });
+          return;
+        }
+        if (body.confirmTitle !== existing.title) {
+          res.status(400).json({ error: '確認文字與表單名稱不符，未刪除' });
+          return;
+        }
       }
-      await prisma.formTemplate.delete({ where: { id: existing.id } });
-      await logAudit(prisma, req.user!.discordId, 'FormTemplate.delete', 'FormTemplate', existing.id, { slug: existing.slug });
-      res.json({ ok: true });
+      const deletedSubmissions = await prisma.$transaction(async (tx) => {
+        const removed = await tx.formSubmission.deleteMany({
+          where: { templateId: existing.id },
+        });
+        await tx.formTemplate.delete({ where: { id: existing.id } });
+        return removed.count;
+      });
+      await logAudit(
+        prisma,
+        req.user!.discordId,
+        submissionCount > 0 ? 'FormTemplate.forceDelete' : 'FormTemplate.delete',
+        'FormTemplate',
+        existing.id,
+        { slug: existing.slug, title: existing.title, deletedSubmissions },
+      );
+      res.json({ ok: true, deletedSubmissions });
     }),
   );
 

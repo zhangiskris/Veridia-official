@@ -68,6 +68,8 @@ export function FormDesignerTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<TemplateForm | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState<FormTemplateFull | null>(null);
+  const [confirmTitle, setConfirmTitle] = useState('');
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['admin', 'forms'] });
@@ -114,10 +116,20 @@ export function FormDesignerTab() {
   });
 
   const remove = useMutation({
-    mutationFn: (id: string) => adminFormTemplatesApi.remove(id),
-    onSuccess: () => {
-      setNotice({ kind: 'success', text: '表單已刪除。' });
+    mutationFn: (template: FormTemplateFull) =>
+      (template._count?.submissions ?? 0) > 0
+        ? adminFormTemplatesApi.forceRemove(String(template.id), confirmTitle)
+        : adminFormTemplatesApi.remove(String(template.id)),
+    onSuccess: (_data, template) => {
+      const count = template._count?.submissions ?? 0;
+      setNotice({
+        kind: 'success',
+        text: count > 0 ? `表單已強制刪除，一併刪除了 ${count} 筆申請。` : '表單已刪除。',
+      });
+      setDeletingTemplate(null);
+      setConfirmTitle('');
       invalidate();
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'submissions'] });
     },
     onError: (error) => setNotice({ kind: 'error', text: errorMessage(error) }),
   });
@@ -297,16 +309,64 @@ export function FormDesignerTab() {
               <Pencil aria-hidden />
             </Button>
             <Button variant="ghost" size="icon" aria-label="刪除" disabled={remove.isPending}
-              onClick={() => {
-                if (window.confirm(`確定刪除表單「${template.title}」？`)) {
-                  remove.mutate(String(template.id));
-                }
-              }}>
+              onClick={() => { setDeletingTemplate(template); setConfirmTitle(''); }}>
               <Trash2 aria-hidden />
             </Button>
           </Card>
         ))}
       </div>
+
+      {deletingTemplate ? (
+        <Modal
+          title={(deletingTemplate._count?.submissions ?? 0) > 0 ? '強制刪除表單' : '刪除表單'}
+          onClose={() => { if (!remove.isPending) setDeletingTemplate(null); }}
+        >
+          {(deletingTemplate._count?.submissions ?? 0) > 0 ? (
+            <>
+              <p className="rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm leading-relaxed text-red-200">
+                此表單已有 {deletingTemplate._count?.submissions} 筆申請，
+                強制刪除會一併刪除全部申請，無法復原。
+              </p>
+              <div className="mt-4">
+                <Field
+                  label={`輸入表單名稱「${deletingTemplate.title}」以確認強制刪除`}
+                  required
+                >
+                  <input
+                    className={inputClass}
+                    value={confirmTitle}
+                    onChange={(e) => setConfirmTitle(e.target.value)}
+                    placeholder={deletingTemplate.title}
+                    autoComplete="off"
+                  />
+                </Field>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm leading-relaxed text-muted">
+              確定要刪除表單「<span className="text-ink">{deletingTemplate.title}</span>」嗎？
+              此表單目前沒有申請紀錄，刪除後無法復原。
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <Button variant="outline" onClick={() => setDeletingTemplate(null)} disabled={remove.isPending}>
+              取消
+            </Button>
+            <Button
+              className="bg-red-500 text-white shadow-none hover:bg-red-400"
+              onClick={() => remove.mutate(deletingTemplate)}
+              disabled={
+                remove.isPending ||
+                ((deletingTemplate._count?.submissions ?? 0) > 0 &&
+                  confirmTitle !== deletingTemplate.title)
+              }
+            >
+              {remove.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+              {(deletingTemplate._count?.submissions ?? 0) > 0 ? '確定強制刪除' : '確定刪除表單'}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

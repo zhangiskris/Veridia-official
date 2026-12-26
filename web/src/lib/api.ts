@@ -495,7 +495,15 @@ export const adminSymbolsApi = adminCrud<NationalSymbolFull>('symbols');
 export const adminWikiApi = adminCrud<WikiEntryFull>('wiki');
 export const adminAlliesApi = adminCrud<DiplomaticRelationFull>('allies');
 export const adminPagesApi = adminCrud<CustomPageFull>('pages');
-export const adminFormTemplatesApi = adminCrud<FormTemplateFull>('forms');
+export const adminFormTemplatesApi = {
+  ...adminCrud<FormTemplateFull>('forms'),
+  /** Force-delete a form that has submissions; confirmTitle must match exactly. */
+  forceRemove: (id: string | number, confirmTitle: string) =>
+    adminFetch<{ ok: boolean; deletedSubmissions: number }>(
+      `/api/admin/forms/${encodeURIComponent(String(id))}`,
+      jsonInit('DELETE', { force: true, confirmTitle }),
+    ),
+};
 
 export const adminSettingsApi = {
   get: () => adminFetch<SiteConfigFull>('/api/admin/settings'),
