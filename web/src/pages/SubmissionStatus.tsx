@@ -9,6 +9,14 @@ import { Badge } from '../components/ui/badge';
 import { Button, buttonVariants } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 
+function formatTaipeiDateTime(value: string): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(value));
+}
+
 const inputClass =
   'w-full rounded border border-line bg-bg px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-neon/60 focus:outline-none focus:ring-2 focus:ring-neon/30';
 
@@ -96,6 +104,14 @@ export function SubmissionStatusPage() {
                 {new Date(query.data.createdAt).toLocaleString('zh-TW')}
               </dd>
             </div>
+            {query.data.status === '已駁回' ? (
+              <div className="sm:col-span-2 rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-red-200">
+                此申請已駁回，冷卻期間無法重新申請
+                {query.data.reapplyAt
+                  ? `；可於 ${formatTaipeiDateTime(query.data.reapplyAt)}（台北時間）後再次申請。`
+                  : '；七天後即可再次申請。'}
+              </div>
+            ) : null}
             {query.data.adminNote ? (
               <div className="sm:col-span-2">
                 <dt className="text-muted">管理員備註</dt>

@@ -409,6 +409,8 @@ export interface MySubmission {
   discordHandle: string;
   answers: Record<string, unknown>;
   adminNote?: string | null;
+  rejectedAt?: string | null;
+  reapplyAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -463,6 +465,8 @@ export const publicFormsApi = {
       applicantName: string;
       status: string;
       adminNote?: string | null;
+      rejectedAt?: string | null;
+      reapplyAt?: string | null;
       createdAt: string;
       updatedAt: string;
     }>(`/api/submissions/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`),
@@ -511,6 +515,10 @@ export const adminSubmissionsApi = {
       `/api/admin/submissions/${encodeURIComponent(id)}`,
       jsonInit('PUT', body),
     ),
+  remove: (id: string) =>
+    adminFetch<{ ok: boolean }>(`/api/admin/submissions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   downloadUrl: (id: string, key: string) =>
     adminFetch<{ url: string; expiresInSeconds: number }>(
       `/api/admin/submissions/${encodeURIComponent(id)}/files/download-url`,

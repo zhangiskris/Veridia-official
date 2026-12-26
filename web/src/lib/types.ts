@@ -259,6 +259,8 @@ export interface FormSubmission {
   answers: Record<string, unknown>;
   status: string;
   adminNote?: string | null;
+  rejectedAt?: string | null;
+  reapplyAt?: string | null;
   createdAt: string;
   updatedAt: string;
   template?: { title: string; slug: string; fields: FormField[] };

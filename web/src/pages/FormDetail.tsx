@@ -186,6 +186,14 @@ function Field({ field, uploadsConfigured, value }: { field: FormField; uploadsC
   );
 }
 
+function formatTaipeiDateTime(value: string): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(value));
+}
+
 function answerText(value: unknown): string {
   if (value === true) return '是';
   if (Array.isArray(value)) {
@@ -367,7 +375,11 @@ export function FormDetailPage() {
                 目前狀態：<span className="text-neon">{mine.data.status}</span>
                 {mine.data.editable
                   ? '。一個帳號只能送出一次，如需更改請使用編輯，修改後將重新進入待審核。'
-                  : '。此申請已完成審核，無法再編輯；如需更改請聯繫客服。'}
+                  : mine.data.status === '已駁回'
+                    ? mine.data.reapplyAt
+                      ? `。此申請已駁回，冷卻期間無法編輯或重新送出；可於 ${formatTaipeiDateTime(mine.data.reapplyAt)}（台北時間）後再次申請。`
+                      : '。此申請已駁回，冷卻期間無法編輯或重新送出；七天後即可再次申請。'
+                    : '。此申請已完成審核，無法再編輯；如需更改請聯繫客服。'}
               </p>
               {mine.data.adminNote ? (
                 <p className="mt-2 text-sm leading-relaxed text-muted">管理員備註：{mine.data.adminNote}</p>

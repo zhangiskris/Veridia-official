@@ -319,6 +319,14 @@ function answerText(value: unknown): string {
   return String(value ?? '');
 }
 
+function formatTaipeiDateTime(value: string): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(value));
+}
+
 export function SubmissionsTab() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
@@ -326,6 +334,7 @@ export function SubmissionsTab() {
   const [status, setStatus] = useState('');
   const [adminNote, setAdminNote] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [deleting, setDeleting] = useState<FormSubmission | null>(null);
 
   const list = useQuery({
     queryKey: ['admin', 'submissions', statusFilter],
@@ -351,6 +360,20 @@ export function SubmissionsTab() {
     mutationFn: (file: UploadedFileAnswer) =>
       adminSubmissionsApi.downloadUrl(selected!.id, file.key),
     onSuccess: ({ url }) => window.open(url, '_blank', 'noreferrer'),
+    onError: (error) => setNotice({ kind: 'error', text: errorMessage(error) }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (item: FormSubmission) => adminSubmissionsApi.remove(item.id),
+    onSuccess: (_data, item) => {
+      setNotice({
+        kind: 'success',
+        text: `已刪除「${item.template?.title ?? item.formSlug}」的申請，申請人現在可以重新申請。`,
+      });
+      if (selected?.id === item.id) setSelected(null);
+      setDeleting(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'submissions'] });
+    },
     onError: (error) => setNotice({ kind: 'error', text: errorMessage(error) }),
   });
 
@@ -460,35 +483,96 @@ export function SubmissionsTab() {
                 onChange={(e) => setAdminNote(e.target.value)} />
             </Field>
           </div>
-          <Button className="mt-4" onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            更新審核
-          </Button>
+          {selected.status === '已駁回' ? (
+            <p className="mt-4 rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              此申請已駁回
+              {selected.reapplyAt
+                ? `，將於 ${formatTaipeiDateTime(selected.reapplyAt)}（台北時間）後自動刪除，申請人屆時可再次申請。`
+                : '，七天後將自動刪除，申請人屆時可再次申請。'}
+              如需立即開放重新申請，可直接刪除此申請。
+            </p>
+          ) : null}
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button onClick={() => save.mutate()} disabled={save.isPending || remove.isPending}>
+              {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              更新審核
+            </Button>
+            <Button
+              variant="outline"
+              className="border-red-500/50 text-red-300 hover:border-red-400 hover:text-red-200"
+              onClick={() => setDeleting(selected)}
+              disabled={save.isPending || remove.isPending}
+            >
+              <Trash2 aria-hidden /> 刪除申請
+            </Button>
+          </div>
         </Card>
       ) : null}
 
       <div className="flex flex-col gap-2">
         {(list.data ?? []).map((item) => (
           <Card key={item.id}
-            className={cn('cursor-pointer px-4 py-3 transition-colors hover:border-neon/40',
+            className={cn('px-4 py-3 transition-colors hover:border-neon/40',
               selected?.id === item.id && 'border-neon/60')}>
-            <button className="flex w-full items-center gap-3 text-left" onClick={() => openDetail(item)}>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-heading font-semibold">
-                  {item.template?.title ?? item.formSlug} · {item.applicantName}
-                </p>
-                <p className="truncate font-mono text-xs text-muted">
-                  {item.discordHandle} · {new Date(item.createdAt).toLocaleString('zh-TW')}
-                </p>
-              </div>
-              <Badge variant="secondary">{item.status}</Badge>
-            </button>
+            <div className="flex w-full items-center gap-3">
+              <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => openDetail(item)}>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-heading font-semibold">
+                    {item.template?.title ?? item.formSlug} · {item.applicantName}
+                  </p>
+                  <p className="truncate font-mono text-xs text-muted">
+                    {item.discordHandle} · {new Date(item.createdAt).toLocaleString('zh-TW')}
+                    {item.status === '已駁回' && item.reapplyAt
+                      ? ` · ${formatTaipeiDateTime(item.reapplyAt)} 後可再申請`
+                      : ''}
+                  </p>
+                </div>
+                <Badge variant="secondary">{item.status}</Badge>
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`刪除 ${item.applicantName} 的申請`}
+                className="shrink-0 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                onClick={() => setDeleting(item)}
+                disabled={remove.isPending}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </div>
           </Card>
         ))}
         {!list.isPending && (list.data?.length ?? 0) === 0 ? (
           <Card className="px-5 py-10 text-center text-sm text-muted">目前沒有申請紀錄。</Card>
         ) : null}
       </div>
+
+      {deleting ? (
+        <Modal title="刪除申請" onClose={() => { if (!remove.isPending) setDeleting(null); }}>
+          <p className="text-sm leading-relaxed text-muted">
+            確定要刪除申請人「<span className="text-ink">{deleting.applicantName}</span>」
+            （{deleting.discordHandle}）送出的「
+            <span className="text-ink">{deleting.template?.title ?? deleting.formSlug}</span>」嗎？
+          </p>
+          <p className="mt-3 rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm leading-relaxed text-red-200">
+            此操作無法復原。刪除後，該申請人可以立即重新申請這份表單；
+            若改用「已駁回」，申請會保留七天，七天後自動刪除，申請人屆時才能再次申請。
+          </p>
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <Button variant="outline" onClick={() => setDeleting(null)} disabled={remove.isPending}>
+              取消
+            </Button>
+            <Button
+              className="bg-red-500 text-white shadow-none hover:bg-red-400"
+              onClick={() => remove.mutate(deleting)}
+              disabled={remove.isPending}
+            >
+              {remove.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+              確定刪除申請
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

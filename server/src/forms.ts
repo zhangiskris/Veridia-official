@@ -207,6 +207,39 @@ const submissionUpdateSchema = z.object({
   adminNote: z.union([z.string().max(5000), z.null()]).optional(),
 });
 
+export const REJECTED_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function rejectedReapplyAt(rejectedAt: Date | null | undefined): Date | null {
+  return rejectedAt ? new Date(rejectedAt.getTime() + REJECTED_COOLDOWN_MS) : null;
+}
+
+function formatTaipeiDateTime(date: Date): string {
+  return new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(date);
+}
+
+/** Lazy cleanup (Render free tier sleeps, so no cron dependency): rejected
+ *  submissions are hard-deleted once their 7-day cooldown has passed,
+ *  freeing the one-per-account slot for a fresh application. */
+async function cleanupExpiredRejected(
+  prisma: PrismaClient,
+  where: Record<string, unknown> = {},
+): Promise<number> {
+  const cutoff = new Date(Date.now() - REJECTED_COOLDOWN_MS);
+  const result = await prisma.formSubmission.deleteMany({
+    where: { ...where, status: '已駁回', rejectedAt: { lte: cutoff } },
+  });
+  return result.count;
+}
+
+function adminSubmissionView<T extends { queryTokenHash?: string | null; rejectedAt: Date | null }>(item: T) {
+  const { queryTokenHash: _omit, ...rest } = item;
+  return { ...rest, reapplyAt: rejectedReapplyAt(item.rejectedAt) };
+}
+
 export function createAdminSubmissionsRouter(): Router {
   const router = Router();
   router.use(requireAuth, requirePermission('submissions'));
@@ -215,6 +248,7 @@ export function createAdminSubmissionsRouter(): Router {
     '/',
     wrap(async (req, res) => {
       const prisma = getPrisma() as PrismaClient;
+      await cleanupExpiredRejected(prisma);
       const status = typeof req.query.status === 'string' ? req.query.status : undefined;
       const formSlug = typeof req.query.formSlug === 'string' ? req.query.formSlug : undefined;
       const items = await prisma.formSubmission.findMany({
@@ -226,7 +260,7 @@ export function createAdminSubmissionsRouter(): Router {
         take: 500,
         include: { template: { select: { title: true, slug: true, fields: true } } },
       });
-      res.json(items.map(({ queryTokenHash: _omit, ...rest }) => rest));
+      res.json(items.map((item) => adminSubmissionView(item)));
     }),
   );
 
@@ -234,6 +268,7 @@ export function createAdminSubmissionsRouter(): Router {
     '/:id',
     wrap(async (req, res) => {
       const prisma = getPrisma() as PrismaClient;
+      await cleanupExpiredRejected(prisma, { id: req.params.id });
       const item = await prisma.formSubmission.findUnique({
         where: { id: req.params.id },
         include: { template: { select: { title: true, slug: true, fields: true } } },
@@ -242,8 +277,7 @@ export function createAdminSubmissionsRouter(): Router {
         res.status(404).json({ error: 'submission not found' });
         return;
       }
-      const { queryTokenHash: _omit, ...rest } = item;
-      res.json(rest);
+      res.json(adminSubmissionView(item));
     }),
   );
 
@@ -256,20 +290,53 @@ export function createAdminSubmissionsRouter(): Router {
         return;
       }
       const prisma = getPrisma() as PrismaClient;
+      await cleanupExpiredRejected(prisma, { id: req.params.id });
       const existing = await prisma.formSubmission.findUnique({ where: { id: req.params.id } });
       if (!existing) {
         res.status(404).json({ error: 'submission not found' });
         return;
       }
+      const nextStatus = parsed.data.status ?? existing.status;
+      const rejectedAt =
+        nextStatus === '已駁回'
+          ? existing.status === '已駁回' && existing.rejectedAt
+            ? existing.rejectedAt
+            : new Date()
+          : null;
       const item = await prisma.formSubmission.update({
         where: { id: existing.id },
-        data: parsed.data,
+        data: { ...parsed.data, rejectedAt },
       });
       await logAudit(prisma, req.user!.discordId, 'FormSubmission.update', 'FormSubmission', item.id, {
         from: existing.status, to: item.status,
       });
-      const { queryTokenHash: _omit, ...rest } = item;
-      res.json(rest);
+      res.json(adminSubmissionView(item));
+    }),
+  );
+
+  /** Hard-delete a submission; frees the applicant to apply again at once. */
+  router.delete(
+    '/:id',
+    wrap(async (req, res) => {
+      const prisma = getPrisma() as PrismaClient;
+      await cleanupExpiredRejected(prisma, { id: req.params.id });
+      const existing = await prisma.formSubmission.findUnique({
+        where: { id: req.params.id },
+        include: { template: { select: { title: true, slug: true } } },
+      });
+      if (!existing) {
+        res.status(404).json({ error: 'submission not found' });
+        return;
+      }
+      await prisma.formSubmission.delete({ where: { id: existing.id } });
+      await logAudit(prisma, req.user!.discordId, 'FormSubmission.delete', 'FormSubmission', existing.id, {
+        formSlug: existing.formSlug,
+        formTitle: existing.template.title,
+        applicantName: existing.applicantName,
+        discordHandle: existing.discordHandle,
+        status: existing.status,
+      });
+      res.json({ ok: true });
     }),
   );
 
@@ -427,7 +494,8 @@ export const EDITABLE_STATUSES = ['待審核', '審核中'] as const;
 
 function ownSubmissionView(item: {
   id: string; status: string; applicantName: string; discordHandle: string;
-  answers: unknown; adminNote: string | null; createdAt: Date; updatedAt: Date;
+  answers: unknown; adminNote: string | null; rejectedAt: Date | null;
+  createdAt: Date; updatedAt: Date;
 }) {
   return {
     id: item.id,
@@ -437,6 +505,8 @@ function ownSubmissionView(item: {
     discordHandle: item.discordHandle,
     answers: item.answers ?? {},
     adminNote: item.adminNote,
+    rejectedAt: item.rejectedAt,
+    reapplyAt: item.status === '已駁回' ? rejectedReapplyAt(item.rejectedAt) : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };
@@ -537,10 +607,27 @@ export function createPublicFormsRouter(): Router {
         res.status(404).json({ error: 'form not found' });
         return;
       }
+      await cleanupExpiredRejected(prisma as PrismaClient, {
+        templateId: template.id, submitterUserId: sessionUser.id,
+      });
       const existing = await prisma.formSubmission.findFirst({
         where: { templateId: template.id, submitterUserId: sessionUser.id },
       });
       if (existing) {
+        if (existing.status === '已駁回') {
+          const reapplyAt = rejectedReapplyAt(existing.rejectedAt);
+          res.status(409).json({
+            error: reapplyAt
+              ? `此申請已駁回，冷卻期間無法重新申請；可於 ${formatTaipeiDateTime(reapplyAt)}（台北時間）後再次申請`
+              : '此申請已駁回，冷卻期間無法重新申請',
+            code: 'rejected_cooldown',
+            submissionId: existing.id,
+            status: existing.status,
+            rejectedAt: existing.rejectedAt,
+            reapplyAt,
+          });
+          return;
+        }
         res.status(409).json({
           error: '你已送出過這份表單，一個帳號只能填一次；如需更改請使用編輯功能',
           code: 'already_submitted',
@@ -610,6 +697,9 @@ export function createPublicFormsRouter(): Router {
         res.status(404).json({ error: 'form not found' });
         return;
       }
+      await cleanupExpiredRejected(prisma as PrismaClient, {
+        templateId: template.id, submitterUserId: sessionUser.id,
+      });
       const item = await prisma.formSubmission.findFirst({
         where: { templateId: template.id, submitterUserId: sessionUser.id },
       });
@@ -647,6 +737,9 @@ export function createPublicFormsRouter(): Router {
         res.status(404).json({ error: 'form not found' });
         return;
       }
+      await cleanupExpiredRejected(prisma as PrismaClient, {
+        templateId: template.id, submitterUserId: sessionUser.id,
+      });
       const existing = await prisma.formSubmission.findFirst({
         where: { templateId: template.id, submitterUserId: sessionUser.id },
       });
@@ -675,6 +768,7 @@ export function createPublicFormsRouter(): Router {
           answers: result.cleaned as object,
           // Edited content needs a fresh look from reviewers.
           status: '待審核',
+          rejectedAt: null,
         },
       });
       res.json({ submission: ownSubmissionView(item) });
@@ -690,6 +784,7 @@ export function createPublicFormsRouter(): Router {
         res.status(503).json({ error: 'database not configured' });
         return;
       }
+      await cleanupExpiredRejected(prisma as PrismaClient, { id: req.params.id });
       const item = await prisma.formSubmission.findUnique({
         where: { id: req.params.id },
         include: { template: { select: { title: true, slug: true } } },
@@ -719,6 +814,8 @@ export function createPublicFormsRouter(): Router {
         applicantName: item.applicantName,
         status: item.status,
         adminNote: item.adminNote,
+        rejectedAt: item.rejectedAt,
+        reapplyAt: item.status === '已駁回' ? rejectedReapplyAt(item.rejectedAt) : null,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
       });
