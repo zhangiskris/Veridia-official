@@ -7,8 +7,25 @@ import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
 import { EmptyState, LoadingState, PageHeading } from '../components/States';
 import { Badge } from '../components/ui/badge';
+import { buttonVariants } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import type { WikiEntry } from '../lib/types';
+
+/** External data URL, only when it is a safe http/https link. */
+function externalUrl(entry: WikiEntry): string | null {
+  const raw = entry.sourceUrl?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasContent(entry: WikiEntry): boolean {
+  return Boolean(entry.content?.trim());
+}
 
 export function WikiPage() {
   const wiki = useWiki();
@@ -53,14 +70,32 @@ export function WikiPage() {
                 <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {entries.map((entry) => {
                     const updated = formatDate(entry.updatedAt);
-                    const text = entry.summary ?? entry.content;
+                    const text = entry.summary?.trim()
+                      ? entry.summary
+                      : hasContent(entry)
+                        ? entry.content
+                        : null;
+                    const url = externalUrl(entry);
+                    // URL-only entries jump straight to the external page;
+                    // anything with internal content opens the modal first.
+                    const urlOnly = Boolean(url) && !hasContent(entry);
                     return (
                       <li key={entry.id}>
                         <button
                           type="button"
-                          onClick={() => setSelected(entry)}
+                          onClick={() => {
+                            if (urlOnly && url) {
+                              window.open(url, '_blank', 'noopener,noreferrer');
+                            } else {
+                              setSelected(entry);
+                            }
+                          }}
                           className="block h-full w-full cursor-pointer rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/60"
-                          aria-label={`閱讀條目：${entry.title}`}
+                          aria-label={
+                            urlOnly
+                              ? `前往資料網址：${entry.title}`
+                              : `閱讀條目：${entry.title}`
+                          }
                         >
                           <Card className="h-full transition-colors hover:border-neon/40">
                             <CardHeader>
@@ -71,14 +106,16 @@ export function WikiPage() {
                                 </CardDescription>
                               ) : null}
                             </CardHeader>
-                            {text ? (
-                              <CardContent>
+                            <CardContent>
+                              {text ? (
                                 <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
                                   {text}
                                 </p>
-                                <p className="mt-3 text-sm font-medium text-neon">閱讀全文 →</p>
-                              </CardContent>
-                            ) : null}
+                              ) : null}
+                              <p className={`text-sm font-medium text-neon ${text ? 'mt-3' : ''}`}>
+                                {urlOnly ? '前往資料網址 →' : '閱讀全文 →'}
+                              </p>
+                            </CardContent>
                           </Card>
                         </button>
                       </li>
@@ -109,18 +146,17 @@ export function WikiPage() {
                 ? selected.content
                 : (selected.summary ?? '內容待補充。')}
             </p>
-            {selected.sourceUrl ? (
-              <p className="text-sm">
-                來源：
+            {externalUrl(selected) ? (
+              <div className="border-t border-line pt-4">
                 <a
-                  href={selected.sourceUrl}
+                  href={externalUrl(selected) ?? undefined}
                   target="_blank"
-                  rel="noreferrer"
-                  className="break-all text-neon underline"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: 'lg', className: 'w-full sm:w-auto' })}
                 >
-                  {selected.sourceUrl}
+                  跳轉至資料網址
                 </a>
-              </p>
+              </div>
             ) : null}
           </div>
         </Modal>
@@ -178,18 +214,17 @@ export function WikiDetailPage() {
               {entry.summary ?? '內容待補充。'}
             </p>
           )}
-          {entry.sourceUrl ? (
-            <p className="mt-6 text-sm">
-              來源：
+          {externalUrl(entry) ? (
+            <div className="mt-6 border-t border-line pt-4">
               <a
-                href={entry.sourceUrl}
+                href={externalUrl(entry) ?? undefined}
                 target="_blank"
-                rel="noreferrer"
-                className="break-all text-neon underline"
+                rel="noopener noreferrer"
+                className={buttonVariants({ size: 'lg', className: 'w-full sm:w-auto' })}
               >
-                {entry.sourceUrl}
+                跳轉至資料網址
               </a>
-            </p>
+            </div>
           ) : null}
         </CardContent>
       </Card>

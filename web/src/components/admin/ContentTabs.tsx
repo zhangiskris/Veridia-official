@@ -447,9 +447,20 @@ export function WikiTab() {
           { key: 'subtitle', label: '副標題', kind: 'text' },
           { key: 'establishedDate', label: '設立日期', kind: 'date' },
           { key: 'sortOrder', label: '排序', kind: 'number' },
-          { key: 'sourceUrl', label: '資料來源網址', kind: 'text' },
+          {
+            key: 'sourceUrl',
+            label: '資料網址（選填）',
+            kind: 'text',
+            hint: '填了網址、內容留空：訪客點卡片直接跳轉到這個網址。網址和內容都填：先跳視窗顯示內容，視窗下方有「跳轉至資料網址」按鈕。只填內容：跳視窗顯示內容。',
+          },
           { key: 'summary', label: '摘要', kind: 'textarea', rows: 2 },
-          { key: 'content', label: '內容', kind: 'textarea', rows: 8, required: true },
+          {
+            key: 'content',
+            label: '內容',
+            kind: 'textarea',
+            rows: 8,
+            hint: '可留空；留空且有填資料網址時，點卡片直接跳轉網址。',
+          },
         ],
       }}
     />

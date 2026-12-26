@@ -27,6 +27,25 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v === undefined ? undefined : v?.trim() ? v : null));
 
+/** Optional external URL: blank -> null, otherwise http/https only. */
+const optionalUrl = (max: number) =>
+  z
+    .union([z.string().max(max), z.null()])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v?.trim() ? v.trim() : null))
+    .refine(
+      (v) => {
+        if (v === undefined || v === null) return true;
+        try {
+          const url = new URL(v);
+          return url.protocol === 'http:' || url.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      { message: '資料網址必須是 http:// 或 https:// 開頭的完整網址' },
+    );
+
 const slugSchema = z
   .string()
   .min(1)
@@ -159,9 +178,13 @@ const wikiSchema = z.object({
     .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()])
     .optional(),
   summary: optionalText(2000),
-  content: z.string().min(1).max(50000),
+  // Content may be blank for URL-only entries (card click jumps to sourceUrl).
+  content: z
+    .union([z.string().max(50000), z.null()])
+    .optional()
+    .transform((v) => v ?? ''),
   sortOrder: z.number().int().min(-9999).max(9999).default(0),
-  sourceUrl: optionalText(2000),
+  sourceUrl: optionalUrl(2000),
 });
 
 const allySchema = z.object({
