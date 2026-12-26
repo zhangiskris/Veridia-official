@@ -179,7 +179,8 @@ const allySchema = z.object({
       z.null(),
     ])
     .optional(),
-  sortOrder: z.number().int().min(-9999).max(9999).default(0),
+  // null / omitted = blank in admin UI -> placed at the bottom.
+  sortOrder: z.union([z.number().int().min(-9999).max(9999), z.null()]).optional(),
 });
 
 const pageBlockSchema = z.object({
@@ -231,14 +232,141 @@ export function createAdminWikiRouter(): Router {
   });
 }
 
+/**
+ * Allies have custom sort-order rules (user-specified 2026-12-26):
+ * - create with blank sort -> bottom (max + 1)
+ * - create with a taken sort B -> new ally takes B, previous holder -> bottom
+ * - edit sort A -> B where B is taken -> the two allies swap sort values
+ * - edit with sort cleared -> bottom; edit to a free value -> set directly
+ */
 export function createAdminAlliesRouter(): Router {
-  return crudRouter({
-    permission: 'diplomacy',
-    targetType: 'DiplomaticRelation',
-    createSchema: allySchema,
-    delegate: (p) => p.diplomaticRelation as never,
-    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-  });
+  const router = Router();
+  router.use(requireAuth, requirePermission('diplomacy'));
+  const updateSchema = allySchema.partial();
+
+  const parse = (schema: z.ZodTypeAny, body: unknown, res: Response) => {
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: (parsed.error as z.ZodError).issues[0]?.message ?? 'invalid body',
+      });
+      return null;
+    }
+    return parsed.data as z.infer<typeof allySchema>;
+  };
+
+  router.get(
+    '/',
+    wrap(async (_req, res) => {
+      const prisma = getPrisma() as PrismaClient;
+      const items = await prisma.diplomaticRelation.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      res.json(items);
+    }),
+  );
+
+  router.post(
+    '/',
+    wrap(async (req, res) => {
+      const input = parse(allySchema, req.body, res);
+      if (!input) return;
+      const prisma = getPrisma() as PrismaClient;
+      const item = await prisma.$transaction(async (tx) => {
+        const agg = await tx.diplomaticRelation.aggregate({ _max: { sortOrder: true } });
+        const bottom = (agg._max.sortOrder ?? 0) + 1;
+        let sortOrder = bottom;
+        if (input.sortOrder !== null && input.sortOrder !== undefined) {
+          sortOrder = input.sortOrder;
+          const holder = await tx.diplomaticRelation.findFirst({
+            where: { sortOrder },
+          });
+          if (holder) {
+            await tx.diplomaticRelation.update({
+              where: { id: holder.id },
+              data: { sortOrder: bottom },
+            });
+          }
+        }
+        return tx.diplomaticRelation.create({
+          data: {
+            countryName: input.countryName,
+            visaStatus: input.visaStatus,
+            flagImage: input.flagImage ?? null,
+            sortOrder,
+          },
+        });
+      });
+      await logAudit(prisma, req.user!.discordId, 'DiplomaticRelation.create', 'DiplomaticRelation', item.id, {
+        sortOrder: item.sortOrder,
+      });
+      res.status(201).json(item);
+    }),
+  );
+
+  router.put(
+    '/:id',
+    wrap(async (req, res) => {
+      const input = parse(updateSchema, req.body, res);
+      if (!input) return;
+      const prisma = getPrisma() as PrismaClient;
+      const existing = await prisma.diplomaticRelation.findUnique({
+        where: { id: req.params.id },
+      });
+      if (!existing) {
+        res.status(404).json({ error: 'not found' });
+        return;
+      }
+      const { sortOrder: requested, ...rest } = input;
+      const item = await prisma.$transaction(async (tx) => {
+        let sortOrder: number | undefined;
+        if (requested === null) {
+          const agg = await tx.diplomaticRelation.aggregate({ _max: { sortOrder: true } });
+          const max = agg._max.sortOrder ?? existing.sortOrder;
+          sortOrder = existing.sortOrder >= max ? existing.sortOrder : max + 1;
+        } else if (requested !== undefined && requested !== existing.sortOrder) {
+          const holder = await tx.diplomaticRelation.findFirst({
+            where: { sortOrder: requested, id: { not: existing.id } },
+          });
+          if (holder) {
+            await tx.diplomaticRelation.update({
+              where: { id: holder.id },
+              data: { sortOrder: existing.sortOrder },
+            });
+          }
+          sortOrder = requested;
+        }
+        return tx.diplomaticRelation.update({
+          where: { id: existing.id },
+          data: { ...rest, ...(sortOrder === undefined ? {} : { sortOrder }) },
+        });
+      });
+      await logAudit(prisma, req.user!.discordId, 'DiplomaticRelation.update', 'DiplomaticRelation', existing.id, {
+        sortFrom: existing.sortOrder,
+        sortTo: item.sortOrder,
+      });
+      res.json(item);
+    }),
+  );
+
+  router.delete(
+    '/:id',
+    wrap(async (req, res) => {
+      const prisma = getPrisma() as PrismaClient;
+      const existing = await prisma.diplomaticRelation.findUnique({
+        where: { id: req.params.id },
+      });
+      if (!existing) {
+        res.status(404).json({ error: 'not found' });
+        return;
+      }
+      await prisma.diplomaticRelation.delete({ where: { id: req.params.id } });
+      await logAudit(prisma, req.user!.discordId, 'DiplomaticRelation.delete', 'DiplomaticRelation', req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  return router;
 }
 
 export function createAdminPagesRouter(): Router {

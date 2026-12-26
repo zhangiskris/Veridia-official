@@ -27,6 +27,8 @@ interface FieldDef {
   required?: boolean;
   options?: string[];
   hint?: string;
+  /** Number field where blank means null (server decides), not 0. */
+  blankAsNull?: boolean;
   rows?: number;
 }
 
@@ -100,7 +102,11 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
       for (const field of config.fields) {
         const value = form[field.key];
         if (field.kind === 'checkbox') body[field.key] = Boolean(value);
-        else if (field.kind === 'number') body[field.key] = Number(value) || 0;
+        else if (field.kind === 'number')
+          body[field.key] =
+            field.blankAsNull && (value === '' || value === null || value === undefined)
+              ? null
+              : Number(value) || 0;
         else body[field.key] = typeof value === 'string' && value.trim() ? value : field.required ? value : null;
       }
       if (config.extra === 'blocks') body.blocks = blocks;
@@ -457,7 +463,7 @@ export function AlliesTab() {
         resource: 'allies',
         title: '邦交國',
         api: adminAlliesApi as never,
-        defaults: { sortOrder: 0 },
+        defaults: { sortOrder: '' },
         rowTitle: (i) => String(i.countryName ?? ''),
         rowMeta: (i) => `${String(i.visaStatus ?? '')} · 排序 ${String(i.sortOrder ?? 0)}`,
         fields: [
@@ -469,7 +475,13 @@ export function AlliesTab() {
             kind: 'flag',
             hint: '上傳旗幟圖片，前台邦交國列表會顯示在國名旁邊；不設定則顯示地球圖示。',
           },
-          { key: 'sortOrder', label: '排序', kind: 'number' },
+          {
+            key: 'sortOrder',
+            label: '排序',
+            kind: 'number',
+            blankAsNull: true,
+            hint: '留空放最底下；填已被使用的數字，編輯時與對方互換、新增時對方移到最底下。',
+          },
         ],
       }}
     />
