@@ -124,7 +124,11 @@ export function HomePage() {
           ) : (
             <ul className="grid gap-6 md:grid-cols-2">
               {symbols.items.map((symbol) => {
-                const image = symbol.imageUrl ?? symbol.url;
+                // 國徽改用站內去背版，貼合深色卡片；DB 資料不動
+                const image =
+                  (symbol.category ?? symbol.type) === '國徽'
+                    ? '/emblem.svg'
+                    : (symbol.imageUrl ?? symbol.url);
                 return (
                   <li key={symbol.id}>
                     <Card className="h-full overflow-hidden transition-colors hover:border-neon/40">

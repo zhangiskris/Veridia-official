@@ -38,7 +38,14 @@ export function Layout() {
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
-            <span className="size-2.5 shrink-0 rounded-full bg-neon shadow-neon" aria-hidden />
+            <img
+              src="/emblem.svg"
+              alt=""
+              aria-hidden
+              width={35}
+              height={32}
+              className="h-8 w-auto shrink-0 object-contain"
+            />
             <span className="font-heading text-lg font-bold tracking-wide sm:text-xl">
               {config.nationName}
             </span>
