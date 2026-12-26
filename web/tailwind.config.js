@@ -4,19 +4,22 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: '#07070a',
-        card: '#101014',
-        neon: '#00f2ff',
-        ink: '#f4f4f6',
-        muted: '#a1a1aa',
-        line: '#26262b',
+        bg: '#050607',
+        card: '#0a0c0d',
+        panel: '#101314',
+        neon: '#5ee8dd',
+        sky2: '#38bdf8',
+        navy: '#0b2a4a',
+        ink: '#f4f7f7',
+        muted: '#9aa5a8',
+        line: '#232a2c',
       },
       borderRadius: {
-        DEFAULT: '4px',
+        DEFAULT: '3px',
         sm: '4px',
-        md: '4px',
-        lg: '4px',
-        xl: '4px',
+        md: '6px',
+        lg: '8px',
+        xl: '12px',
       },
       fontFamily: {
         heading: ['"Inter Tight"', '"Noto Sans TC"', 'sans-serif'],
@@ -24,7 +27,7 @@ export default {
         mono: ['"JetBrains Mono"', '"Noto Sans TC"', 'monospace'],
       },
       boxShadow: {
-        neon: '0 0 24px rgba(0,242,255,0.18), 0 0 2px rgba(0,242,255,0.5)',
+        neon: '0 0 24px rgba(94,232,221,0.16), 0 0 2px rgba(94,232,221,0.45)',
       },
     },
   },

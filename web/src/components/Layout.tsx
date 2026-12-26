@@ -14,7 +14,7 @@ const NAV_ITEMS = [
 
 function navLinkClass({ isActive }: { isActive: boolean }) {
   return cn(
-    'rounded px-3 py-2 text-sm transition-colors hover:text-neon',
+    'rounded px-3 py-2 text-base transition-colors hover:text-neon',
     isActive ? 'text-neon' : 'text-muted',
   );
 }
@@ -37,12 +37,10 @@ export function Layout() {
     <div className="flex min-h-screen flex-col bg-bg font-sans text-ink">
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link to="/" className="flex items-baseline gap-2" onClick={() => setOpen(false)}>
-            <span className="font-heading text-base font-bold tracking-tight sm:text-lg">
+          <Link to="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
+            <span className="size-2.5 shrink-0 rounded-full bg-neon shadow-neon" aria-hidden />
+            <span className="font-heading text-lg font-bold tracking-wide sm:text-xl">
               {config.nationName}
-            </span>
-            <span className="font-mono text-xs font-bold tracking-[0.2em] text-neon">
-              {config.code ?? 'VDR'}
             </span>
           </Link>
 
@@ -74,7 +72,7 @@ export function Layout() {
 
         {open ? (
           <nav
-            className="border-t border-line px-4 py-3 md:hidden"
+            className="border-t border-line bg-bg px-4 py-3 md:hidden"
             aria-label="行動版主選單"
             key={location.pathname}
           >
@@ -85,7 +83,7 @@ export function Layout() {
                     to={item.to}
                     end={item.end}
                     className={({ isActive }) =>
-                      cn(navLinkClass({ isActive }), 'block py-3 text-base')
+                      cn(navLinkClass({ isActive }), 'block py-3.5 text-lg font-medium')
                     }
                     onClick={() => setOpen(false)}
                   >

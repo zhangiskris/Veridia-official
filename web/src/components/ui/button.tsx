@@ -7,15 +7,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-neon text-black hover:bg-neon/85 shadow-neon',
+        default: 'bg-neon font-bold text-black hover:bg-neon/85 shadow-neon',
         outline: 'border border-line bg-transparent text-ink hover:border-neon/60 hover:text-neon',
         ghost: 'text-muted hover:bg-card hover:text-ink',
         secondary: 'bg-card text-ink border border-line hover:border-neon/40',
       },
       size: {
-        default: 'h-10 px-4 py-2',
+        default: 'h-11 px-5 py-2',
         sm: 'h-9 px-3',
-        lg: 'h-11 px-6',
+        lg: 'h-12 px-8 text-base tracking-wide',
         icon: 'h-10 w-10',
       },
     },

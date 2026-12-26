@@ -1,5 +1,14 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, FileText, Flag, Headset, Megaphone, Siren } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronDown,
+  FileText,
+  Flag,
+  Headset,
+  MessageCircle,
+  Siren,
+} from 'lucide-react';
 import { useAnnouncements, useSiteConfig, useSymbols } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
@@ -8,16 +17,15 @@ import { Badge } from '../components/ui/badge';
 import { buttonVariants } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 
-function SectionTitle({ icon: Icon, title, eyebrow }: { icon: typeof Megaphone; title: string; eyebrow: string }) {
+/** Base44-style section header: cyan title, thin divider, number right. */
+function SectionHeader({ title, index }: { title: string; index: string }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
-      <div>
-        <p className="font-mono text-xs uppercase tracking-[0.25em] text-neon">{eyebrow}</p>
-        <h2 className="mt-1 flex items-center gap-2 font-heading text-2xl font-bold tracking-tight">
-          <Icon className="size-5 text-neon" aria-hidden />
-          {title}
-        </h2>
-      </div>
+    <div className="mb-6 flex items-center gap-4">
+      <h2 className="shrink-0 font-heading text-2xl font-black tracking-wide text-neon sm:text-3xl">
+        {title}
+      </h2>
+      <span className="h-px flex-1 bg-line" aria-hidden />
+      <span className="font-mono text-sm tracking-[0.3em] text-muted">{index}</span>
     </div>
   );
 }
@@ -27,58 +35,138 @@ export function HomePage() {
   const announcements = useAnnouncements();
   const symbols = useSymbols();
   const founded = formatDate(config.foundedDate ?? config.founded ?? config.foundedAt);
-  const discordUrl = config.discordSupportUrl ?? config.discordInviteUrl ?? config.discordUrl;
+  const inviteUrl = config.discordInviteUrl ?? config.discordUrl;
+  const supportUrl = config.discordSupportUrl;
+  const flagSymbol =
+    symbols.items.find((s) => (s.category ?? s.type) === '國旗' && (s.imageUrl ?? s.url)) ??
+    symbols.items.find((s) => s.imageUrl ?? s.url);
+  const flagImage = flagSymbol ? (flagSymbol.imageUrl ?? flagSymbol.url) : undefined;
+  const nameEn = (config.nationNameEn ?? 'Veridia Democratic Republic').toUpperCase();
 
   return (
-    <div className="flex flex-col gap-16">
+    <div className="flex flex-col gap-20">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded border border-line bg-card px-6 py-14 text-center sm:px-10 sm:py-20">
-        <div className="hero-grid pointer-events-none absolute inset-0" aria-hidden />
+      <section className="hero-texture relative -mx-4 overflow-hidden border-y border-line px-5 py-16 text-center sm:-mx-6 sm:px-10 sm:py-24">
+        <div className="hero-lines pointer-events-none absolute inset-0" aria-hidden />
         <FadeUp className="relative">
-          <Badge variant="outline" className="font-mono tracking-[0.25em]">
-            {config.code ?? 'VDR'}
-            {config.nationNameEn ? ` · ${config.nationNameEn}` : ''}
-          </Badge>
-          <h1 className="neon-glow mx-auto mt-6 max-w-3xl font-heading text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-6xl">
+          <p className="kicker" style={{ letterSpacing: '0.5em' }}>
+            {nameEn}
+          </p>
+
+          {flagImage ? (
+            <figure className="mx-auto mt-10 w-full max-w-md">
+              <div className="border border-line bg-black/50 p-3 sm:p-4">
+                <img
+                  src={flagImage}
+                  alt={flagSymbol?.name ?? '共和國國旗'}
+                  className="w-full object-cover"
+                />
+              </div>
+              <figcaption className="mt-4 font-mono text-xs tracking-[0.35em] text-muted">
+                共和國國旗 · NATIONAL FLAG
+              </figcaption>
+            </figure>
+          ) : null}
+
+          <h1 className="mx-auto mt-10 max-w-3xl font-heading text-5xl font-black leading-tight tracking-wide text-ink sm:text-7xl">
             {config.nationName}
           </h1>
+          <span className="mx-auto mt-7 block h-px w-40 bg-gradient-to-r from-transparent via-neon/70 to-transparent" aria-hidden />
+
           {config.motto ? (
-            <p className="mt-5 font-mono text-sm tracking-wide text-neon sm:text-base">
-              「{config.motto}」
+            <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+              建國理念 — <span className="font-semibold text-neon">{config.motto}</span>。
             </p>
           ) : null}
           {config.intro ? (
-            <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
               {config.intro}
             </p>
           ) : null}
           {founded ? (
-            <p className="mt-6 inline-flex items-center gap-2 font-mono text-xs text-muted">
+            <p className="mt-5 inline-flex items-center gap-2 font-mono text-sm text-muted">
               <CalendarDays className="size-4 text-neon" aria-hidden />
               建國：{founded}
             </p>
           ) : null}
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
+
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
             <Link to="/wiki" className={buttonVariants({ size: 'lg' })}>
-              認識國家 <ArrowRight aria-hidden />
+              認識本國
             </Link>
-            <Link to="/forms" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-              申請表單
-            </Link>
+            <a href="#join" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+              進入共和國
+            </a>
           </div>
           {isFallback ? (
             <p className="mt-8 font-mono text-[11px] text-muted">
               API 尚未連線，目前顯示預設內容。
             </p>
           ) : null}
+          <ChevronDown className="mx-auto mt-12 size-6 animate-bounce text-neon" aria-hidden />
         </FadeUp>
       </section>
+
+      {/* National symbols */}
+      <FadeUp>
+        <section aria-labelledby="symbols-heading">
+          <div id="symbols-heading">
+            <SectionHeader title="國家象徵" index="01" />
+          </div>
+          {symbols.isPending ? (
+            <LoadingState label="載入國家象徵中…" />
+          ) : symbols.items.length === 0 ? (
+            <EmptyState
+              offline={symbols.isError}
+              title="尚無國家象徵資料"
+              description="國旗、國徽等象徵公布後會陳列在這裡。"
+            />
+          ) : (
+            <ul className="grid gap-6 md:grid-cols-2">
+              {symbols.items.map((symbol) => {
+                const image = symbol.imageUrl ?? symbol.url;
+                return (
+                  <li key={symbol.id}>
+                    <Card className="h-full overflow-hidden transition-colors hover:border-neon/40">
+                      <div className="border-b border-line bg-black/40 p-4 sm:p-6">
+                        {image ? (
+                          <img
+                            src={image}
+                            alt={symbol.name}
+                            loading="lazy"
+                            className="mx-auto max-h-72 w-full object-contain"
+                          />
+                        ) : (
+                          <div className="flex aspect-[4/3] w-full items-center justify-center">
+                            <Flag className="size-12 text-neon/60" aria-hidden />
+                          </div>
+                        )}
+                      </div>
+                      <CardHeader>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle className="text-xl">{symbol.name}</CardTitle>
+                          {symbol.type ?? symbol.category ? (
+                            <Badge variant="secondary">{symbol.type ?? symbol.category}</Badge>
+                          ) : null}
+                        </div>
+                        {symbol.description ? (
+                          <CardDescription className="text-base">{symbol.description}</CardDescription>
+                        ) : null}
+                      </CardHeader>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </FadeUp>
 
       {/* Announcements */}
       <FadeUp>
         <section aria-labelledby="announcements-heading">
           <div id="announcements-heading">
-            <SectionTitle icon={Megaphone} title="最新公告" eyebrow="Announcements" />
+            <SectionHeader title="最新公告" index="02" />
           </div>
           {announcements.isPending ? (
             <LoadingState label="載入公告中…" />
@@ -134,90 +222,78 @@ export function HomePage() {
         </section>
       </FadeUp>
 
-      {/* National symbols */}
+      {/* Forms CTA */}
       <FadeUp>
-        <section aria-labelledby="symbols-heading">
-          <div id="symbols-heading">
-            <SectionTitle icon={Flag} title="國家象徵" eyebrow="National Symbols" />
+        <section aria-labelledby="forms-heading">
+          <div id="forms-heading">
+            <SectionHeader title="申請表單" index="03" />
           </div>
-          {symbols.isPending ? (
-            <LoadingState label="載入國家象徵中…" />
-          ) : symbols.items.length === 0 ? (
-            <EmptyState
-              offline={symbols.isError}
-              title="尚無國家象徵資料"
-              description="國旗、國徽等象徵公布後會陳列在這裡。"
-            />
-          ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {symbols.items.map((symbol) => {
-                const image = symbol.imageUrl ?? symbol.url;
-                return (
-                  <li key={symbol.id}>
-                    <Card className="h-full overflow-hidden transition-colors hover:border-neon/40">
-                      {image ? (
-                        <img
-                          src={image}
-                          alt={symbol.name}
-                          loading="lazy"
-                          className="aspect-[4/3] w-full border-b border-line object-cover"
-                        />
-                      ) : (
-                        <div className="flex aspect-[4/3] w-full items-center justify-center border-b border-line bg-bg">
-                          <Flag className="size-10 text-neon/60" aria-hidden />
-                        </div>
-                      )}
-                      <CardHeader>
-                        <div className="flex items-center gap-2">
-                          <CardTitle>{symbol.name}</CardTitle>
-                          {symbol.type ?? symbol.category ? (
-                            <Badge variant="secondary">{symbol.type ?? symbol.category}</Badge>
-                          ) : null}
-                        </div>
-                        {symbol.description ? (
-                          <CardDescription>{symbol.description}</CardDescription>
-                        ) : null}
-                      </CardHeader>
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <Card className="flex flex-col items-start gap-5 px-6 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-10">
+            <p className="max-w-xl text-base leading-relaxed text-muted">
+              公民申請、證件與各項許可皆可線上填表辦理，送出後可查詢審核進度。
+            </p>
+            <Link to="/forms" className={buttonVariants({ size: 'lg' })}>
+              前往申請 <ArrowRight aria-hidden />
+            </Link>
+          </Card>
         </section>
       </FadeUp>
 
-      {/* Discord support */}
+      {/* Join / contact */}
       <FadeUp>
-        <Card className="border-neon/30 px-6 py-8 sm:px-10">
-          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-mono text-xs uppercase tracking-[0.25em] text-neon">Support</p>
-              <h2 className="mt-1 flex items-center gap-2 font-heading text-2xl font-bold tracking-tight">
-                <Headset className="size-5 text-neon" aria-hidden />
-                Discord 客服支援
-              </h2>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-                有任何疑問、申請協助或外交聯繫需求，歡迎透過 Discord 客服機器人與我們聯繫。
-              </p>
-            </div>
-            {discordUrl ? (
+        <section id="join" aria-labelledby="join-heading" className="scroll-mt-24 text-center">
+          <p className="kicker">04&nbsp;&nbsp;/&nbsp;&nbsp;聯絡</p>
+          <h2
+            id="join-heading"
+            className="mt-4 font-heading text-5xl font-black tracking-wide sm:text-6xl"
+          >
+            進入共和國
+          </h2>
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+            所有外交、公民申請與日常交流，皆於本國 Discord 伺服器進行。點擊下方連結與我們會合。
+          </p>
+
+          {inviteUrl ? (
+            <>
               <a
-                href={discordUrl}
+                href={inviteUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={buttonVariants({ size: 'lg' })}
+                className={`${buttonVariants({ size: 'lg' })} mt-10 w-full max-w-xl px-10 py-4 font-mono text-base tracking-[0.25em] sm:w-auto`}
               >
-                前往 Discord <ArrowRight aria-hidden />
+                <MessageCircle aria-hidden />
+                SYNC TO DISCORD
               </a>
-            ) : (
-              <span className="inline-flex items-center gap-2 font-mono text-xs text-muted">
-                <FileText className="size-4" aria-hidden />
-                邀請連結待公布
-              </span>
-            )}
+              <p className="mt-5 break-all font-mono text-sm text-muted">{inviteUrl}</p>
+            </>
+          ) : (
+            <p className="mt-10 inline-flex items-center gap-2 font-mono text-sm text-muted">
+              <FileText className="size-4" aria-hidden />
+              邀請連結待公布
+            </p>
+          )}
+
+          <div className="mx-auto mt-16 max-w-2xl border-t border-line pt-12">
+            <h3 className="flex items-center justify-center gap-2.5 font-heading text-2xl font-black tracking-wide">
+              <Headset className="size-6 text-neon" aria-hidden />
+              需要協助？
+            </h3>
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted">
+              將本國客服機器人加入您的 Discord，即可直接私訊客服人員。
+            </p>
+            {supportUrl ? (
+              <a
+                href={supportUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={`${buttonVariants({ variant: 'outline', size: 'lg' })} mt-7 border-neon/50 text-neon hover:bg-neon/10`}
+              >
+                <Headset aria-hidden />
+                加入客服機器人
+              </a>
+            ) : null}
           </div>
-        </Card>
+        </section>
       </FadeUp>
     </div>
   );

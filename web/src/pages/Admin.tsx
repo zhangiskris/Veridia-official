@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   BookOpen,
   Construction,
   Files,
@@ -14,7 +16,6 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
-  User,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -22,12 +23,11 @@ import {
   ADMIN_ANNOUNCEMENTS_QUERY_KEY,
   ME_QUERY_KEY,
   authApi,
-  avatarUrl,
   errorMessage,
   hasPermission,
   useMe,
 } from '../lib/api';
-import type { AdminUser, Permission } from '../lib/types';
+import type { Permission } from '../lib/types';
 import { cn } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
 import { LoadingState, PageHeading } from '../components/States';
@@ -80,14 +80,14 @@ const TABS: AdminTab[] = [
   },
   {
     id: 'diplomacy',
-    label: '邦交國管理',
+    label: '邦交國',
     permission: 'diplomacy',
     icon: Globe,
     description: '維護邦交國名單與外交狀態。',
   },
   {
     id: 'submissions',
-    label: '表單回覆',
+    label: '申請表單',
     permission: 'submissions',
     icon: Inbox,
     description: '檢視與處理表單提交回覆。',
@@ -101,7 +101,7 @@ const TABS: AdminTab[] = [
   },
   {
     id: 'wiki',
-    label: '百科管理',
+    label: '百科條目',
     permission: 'wiki',
     icon: BookOpen,
     description: '編輯國家百科條目。',
@@ -122,39 +122,19 @@ const TABS: AdminTab[] = [
   },
   {
     id: 'pages',
-    label: '子頁面管理',
+    label: '子頁面',
     permission: 'pages',
     icon: Files,
     description: '建立與編輯自訂子頁面。',
   },
   {
     id: 'members',
-    label: '成員與權限',
+    label: '成員與身分組',
     permission: 'members',
     icon: Users,
     description: '管理後台成員與其權限。',
   },
 ];
-
-function UserAvatar({ user }: { user: AdminUser }) {
-  const [failed, setFailed] = useState(false);
-  const src = avatarUrl(user);
-  if (src && !failed) {
-    return (
-      <img
-        src={src}
-        alt={`${user.discordName} 的頭像`}
-        className="size-14 shrink-0 rounded border border-line object-cover"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-  return (
-    <span className="flex size-14 shrink-0 items-center justify-center rounded border border-neon/40 bg-neon/10">
-      <User className="size-7 text-neon" aria-hidden />
-    </span>
-  );
-}
 
 function PlaceholderTab({ tab }: { tab: AdminTab }) {
   const Icon = tab.icon;
@@ -188,7 +168,7 @@ export function AdminPage() {
   if (me.isPending) {
     return (
       <div>
-        <PageHeading eyebrow="Admin" title="管理後台" />
+        <PageHeading eyebrow="Admin" title="發布後台" />
         <LoadingState label="確認登入狀態中…" />
       </div>
     );
@@ -197,7 +177,7 @@ export function AdminPage() {
   if (me.isError) {
     return (
       <div>
-        <PageHeading eyebrow="Admin" title="管理後台" />
+        <PageHeading eyebrow="Admin" title="發布後台" />
         <FadeUp>
           <Card className="mx-auto flex w-full max-w-md flex-col items-center gap-3 px-6 py-12 text-center">
             <WifiOff className="size-8 text-muted" aria-hidden />
@@ -216,7 +196,7 @@ export function AdminPage() {
   if (!me.data) {
     return (
       <div>
-        <PageHeading eyebrow="Admin" title="管理後台" />
+        <PageHeading eyebrow="Admin" title="發布後台" />
         <FadeUp>
           <LoginCard />
         </FadeUp>
@@ -234,54 +214,59 @@ export function AdminPage() {
 
   return (
     <div>
-      <PageHeading eyebrow="Admin" title="管理後台" />
-
-      {/* Current user */}
-      <FadeUp>
-        <Card className="mb-6 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-4">
-            <UserAvatar user={user} />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate font-heading text-lg font-bold">{user.discordName}</p>
-                {user.role ? <Badge>{user.role}</Badge> : null}
-              </div>
-              <p className="mt-0.5 truncate font-mono text-xs text-muted">
-                Discord ID：{user.discordId}
-                {user.email ? ` · ${user.email}` : ''}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {permissions.length > 0 ? (
-                  permissions.map((permission) => (
-                    <Badge key={permission} variant="secondary">
-                      {PERMISSION_LABELS[permission] ?? permission}
-                    </Badge>
-                  ))
-                ) : (
-                  <Badge variant="secondary">無任何權限</Badge>
-                )}
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => logout.mutate()}
-              disabled={logout.isPending}
-            >
-              {logout.isPending ? (
-                <Loader2 className="animate-spin" aria-hidden />
-              ) : (
-                <LogOut aria-hidden />
-              )}
-              登出
-            </Button>
+      {/* Base44-style admin header */}
+      <div className="mb-8">
+        <div className="flex items-center justify-between gap-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 py-2 text-base text-muted transition-colors hover:text-neon"
+          >
+            <ArrowLeft className="size-5" aria-hidden />
+            返回官網
+          </Link>
+          <button
+            type="button"
+            onClick={() => logout.mutate()}
+            disabled={logout.isPending}
+            className="inline-flex items-center gap-2 py-2 text-base text-muted transition-colors hover:text-neon disabled:opacity-50"
+          >
+            {logout.isPending ? (
+              <Loader2 className="size-5 animate-spin" aria-hidden />
+            ) : (
+              <LogOut className="size-5" aria-hidden />
+            )}
+            登出
+          </button>
+        </div>
+        <h1 className="mt-4 font-heading text-5xl font-black tracking-wide sm:text-6xl">
+          發布後台
+        </h1>
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted">
+          你目前可使用的功能由身分組決定；需要調整請洽具備「成員與身分組」權限的管理員。
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="text-base">
+            登入身分：<span className="font-semibold text-neon">{user.discordName}</span>
+            {user.role ? <Badge className="ml-2">{user.role}</Badge> : null}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {permissions.length > 0 ? (
+              permissions.map((permission) => (
+                <Badge key={permission} variant="secondary">
+                  {PERMISSION_LABELS[permission] ?? permission}
+                </Badge>
+              ))
+            ) : (
+              <Badge variant="secondary">無任何權限</Badge>
+            )}
           </div>
-          {logout.isError ? (
-            <div className="mt-3">
-              <ErrorNote message={errorMessage(logout.error)} />
-            </div>
-          ) : null}
-        </Card>
-      </FadeUp>
+        </div>
+        {logout.isError ? (
+          <div className="mt-4">
+            <ErrorNote message={errorMessage(logout.error)} />
+          </div>
+        ) : null}
+      </div>
 
       {visibleTabs.length === 0 || !activeTab ? (
         <FadeUp>
@@ -298,10 +283,9 @@ export function AdminPage() {
           <div
             role="tablist"
             aria-label="後台功能"
-            className="-mx-4 mb-6 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+            className="mb-8 flex flex-wrap gap-1.5 rounded-lg bg-panel p-2"
           >
             {visibleTabs.map((tab) => {
-              const Icon = tab.icon;
               const active = tab.id === activeTab.id;
               return (
                 <button
@@ -310,13 +294,12 @@ export function AdminPage() {
                   aria-selected={active}
                   onClick={() => setSelectedTabId(tab.id)}
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded border px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/70',
+                    'inline-flex items-center whitespace-nowrap rounded-md px-4 py-2.5 text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/70',
                     active
-                      ? 'border-neon/60 bg-neon/10 text-neon shadow-neon'
-                      : 'border-line text-muted hover:border-neon/40 hover:text-ink',
+                      ? 'bg-[#1d2427] text-ink shadow-[inset_0_0_0_1px_rgba(94,232,221,0.25)]'
+                      : 'text-muted hover:bg-white/5 hover:text-ink',
                   )}
                 >
-                  <Icon className="size-4" aria-hidden />
                   {tab.label}
                 </button>
               );

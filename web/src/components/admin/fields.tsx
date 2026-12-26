@@ -5,7 +5,7 @@ import { cn } from '../../lib/utils';
 
 /** Same input styling as the public form pages. */
 export const inputClass =
-  'w-full rounded border border-line bg-bg px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-neon/60 focus:outline-none focus:ring-2 focus:ring-neon/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'w-full rounded border border-line bg-bg px-4 py-3.5 text-base text-ink placeholder:text-muted/60 focus:border-neon/70 focus:outline-none focus:ring-2 focus:ring-neon/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 export const selectClass = cn(inputClass, '[color-scheme:dark]');
 
@@ -25,13 +25,13 @@ export function Field({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={htmlFor} className="text-sm font-medium">
+    <div className={cn('flex flex-col gap-2.5', className)}>
+      <label htmlFor={htmlFor} className="text-base font-semibold">
         {label}
         {required ? <span className="ml-1 text-neon" aria-hidden>*</span> : null}
       </label>
       {children}
-      {hint ? <p className="text-xs leading-relaxed text-muted">{hint}</p> : null}
+      {hint ? <p className="text-sm leading-relaxed text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -163,12 +163,12 @@ export function Modal({
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          'flex max-h-[92dvh] w-full flex-col rounded-t-lg border border-line bg-card shadow-[0_0_40px_rgba(0,242,255,0.12)] outline-none sm:rounded',
+          'flex max-h-[92dvh] w-full flex-col rounded-t-lg border border-line bg-card shadow-[0_0_40px_rgba(94,232,221,0.12)] outline-none sm:rounded',
           wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl',
         )}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-          <p className="font-heading text-lg font-bold">{title}</p>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+          <p className="font-heading text-xl font-bold">{title}</p>
           <button
             type="button"
             onClick={onClose}
@@ -178,7 +178,7 @@ export function Modal({
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-5">{children}</div>
+        <div className="overflow-y-auto px-5 py-6 sm:px-6">{children}</div>
       </div>
     </div>,
     document.body,
