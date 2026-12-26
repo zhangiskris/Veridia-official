@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
-import { BookOpen } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, BookOpen } from 'lucide-react';
+import { Modal } from '../components/admin/fields';
 import { useWiki } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
@@ -10,6 +12,7 @@ import type { WikiEntry } from '../lib/types';
 
 export function WikiPage() {
   const wiki = useWiki();
+  const [selected, setSelected] = useState<WikiEntry | null>(null);
 
   const groups = useMemo(() => {
     const map = new Map<string, WikiEntry[]>();
@@ -53,23 +56,31 @@ export function WikiPage() {
                     const text = entry.summary ?? entry.content;
                     return (
                       <li key={entry.id}>
-                        <Card className="h-full transition-colors hover:border-neon/40">
-                          <CardHeader>
-                            <CardTitle>{entry.title}</CardTitle>
-                            {updated ? (
-                              <CardDescription className="font-mono text-xs">
-                                更新於 {updated}
-                              </CardDescription>
+                        <button
+                          type="button"
+                          onClick={() => setSelected(entry)}
+                          className="block h-full w-full cursor-pointer rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/60"
+                          aria-label={`閱讀條目：${entry.title}`}
+                        >
+                          <Card className="h-full transition-colors hover:border-neon/40">
+                            <CardHeader>
+                              <CardTitle>{entry.title}</CardTitle>
+                              {updated ? (
+                                <CardDescription className="font-mono text-xs">
+                                  更新於 {updated}
+                                </CardDescription>
+                              ) : null}
+                            </CardHeader>
+                            {text ? (
+                              <CardContent>
+                                <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
+                                  {text}
+                                </p>
+                                <p className="mt-3 text-sm font-medium text-neon">閱讀全文 →</p>
+                              </CardContent>
                             ) : null}
-                          </CardHeader>
-                          {text ? (
-                            <CardContent>
-                              <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
-                                {text}
-                              </p>
-                            </CardContent>
-                          ) : null}
-                        </Card>
+                          </Card>
+                        </button>
                       </li>
                     );
                   })}
@@ -79,6 +90,109 @@ export function WikiPage() {
           ))}
         </div>
       )}
+      {selected ? (
+        <Modal title={selected.title} wide onClose={() => setSelected(null)}>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              {selected.category?.trim() ? (
+                <Badge variant="secondary">{selected.category}</Badge>
+              ) : null}
+              {formatDate(selected.updatedAt) ? (
+                <span className="font-mono">更新於 {formatDate(selected.updatedAt)}</span>
+              ) : null}
+            </div>
+            {selected.subtitle ? (
+              <p className="text-sm font-medium text-neon">{selected.subtitle}</p>
+            ) : null}
+            <p className="whitespace-pre-wrap text-sm leading-loose sm:text-base">
+              {selected.content?.trim()
+                ? selected.content
+                : (selected.summary ?? '內容待補充。')}
+            </p>
+            {selected.sourceUrl ? (
+              <p className="text-sm">
+                來源：
+                <a
+                  href={selected.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all text-neon underline"
+                >
+                  {selected.sourceUrl}
+                </a>
+              </p>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
     </div>
+  );
+}
+
+export function WikiDetailPage() {
+  const { id } = useParams();
+  const wiki = useWiki();
+  const entry = wiki.items.find((item) => String(item.id) === id);
+
+  if (wiki.isPending && !entry) {
+    return <LoadingState label="載入條目中…" />;
+  }
+
+  if (!entry) {
+    return (
+      <div>
+        <Link to="/wiki" className="mb-6 inline-flex items-center gap-1 text-sm text-neon">
+          <ArrowLeft className="size-4" aria-hidden /> 返回國家百科
+        </Link>
+        <EmptyState
+          offline={wiki.isError}
+          title="找不到這份條目"
+          description={wiki.isError ? '暫時無法連線到百科 API，稍後再回來查看。' : '條目不存在或已被移除。'}
+        />
+      </div>
+    );
+  }
+
+  const updated = formatDate(entry.updatedAt);
+  const body = entry.content?.trim() ? entry.content : null;
+
+  return (
+    <article>
+      <Link to="/wiki" className="mb-6 inline-flex items-center gap-1 text-sm text-neon">
+        <ArrowLeft className="size-4" aria-hidden /> 返回國家百科
+      </Link>
+      <PageHeading
+        eyebrow={entry.category?.trim() || '國家百科'}
+        title={entry.title}
+        description={entry.subtitle ?? entry.summary ?? undefined}
+      />
+      {updated ? (
+        <p className="mb-6 font-mono text-xs text-muted">更新於 {updated}</p>
+      ) : null}
+      <Card>
+        <CardContent className="pt-6">
+          {body ? (
+            <p className="whitespace-pre-wrap text-sm leading-loose sm:text-base">{body}</p>
+          ) : (
+            <p className="text-sm leading-relaxed text-muted">
+              {entry.summary ?? '內容待補充。'}
+            </p>
+          )}
+          {entry.sourceUrl ? (
+            <p className="mt-6 text-sm">
+              來源：
+              <a
+                href={entry.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all text-neon underline"
+              >
+                {entry.sourceUrl}
+              </a>
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    </article>
   );
 }

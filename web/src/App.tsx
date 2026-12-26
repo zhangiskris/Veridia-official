@@ -3,7 +3,7 @@ import { Layout } from './components/Layout';
 import { EmptyState, PageHeading } from './components/States';
 import { buttonVariants } from './components/ui/button';
 import { HomePage } from './pages/Home';
-import { WikiPage } from './pages/Wiki';
+import { WikiDetailPage, WikiPage } from './pages/Wiki';
 import { AlliesPage } from './pages/Allies';
 import { CustomPagePage } from './pages/CustomPage';
 import { FormsPage } from './pages/Forms';
@@ -29,6 +29,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="wiki" element={<WikiPage />} />
+        <Route path="wiki/:id" element={<WikiDetailPage />} />
         <Route path="allies" element={<AlliesPage />} />
         <Route path="p/:slug" element={<CustomPagePage />} />
         <Route path="forms" element={<FormsPage />} />
