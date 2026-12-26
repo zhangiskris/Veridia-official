@@ -61,7 +61,8 @@ function toFormValue(kind: FieldKind, value: unknown): string | boolean {
  */
 async function flagFileToDataUrl(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  let width = Math.min(512, bitmap.width);
+  // Cap the longest side at 512px, preserving aspect ratio (square/tall flags included).
+  let width = Math.round(bitmap.width * Math.min(1, 512 / Math.max(bitmap.width, bitmap.height)));
   for (;;) {
     const scale = width / bitmap.width;
     const canvas = document.createElement('canvas');
@@ -235,7 +236,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
                         <img
                           src={String(form[field.key])}
                           alt="國旗預覽"
-                          className="h-14 w-20 rounded border border-line object-cover"
+                          className="h-14 w-auto max-w-40 rounded border border-line object-contain"
                         />
                         <Button
                           variant="outline"
@@ -297,11 +298,13 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
         {(list.data ?? []).map((item) => (
           <Card key={String(item.id)} className="flex items-center gap-3 px-4 py-3">
             {config.resource === 'allies' && typeof item.flagImage === 'string' && item.flagImage ? (
-              <img
-                src={item.flagImage}
-                alt=""
-                className="h-8 w-12 shrink-0 rounded border border-line object-cover"
-              />
+              <span className="flex w-14 shrink-0 items-center justify-center">
+                <img
+                  src={item.flagImage}
+                  alt=""
+                  className="h-8 w-auto max-w-14 rounded border border-line object-contain"
+                />
+              </span>
             ) : null}
             {config.resource === 'symbols' && typeof item.imageUrl === 'string' ? (
               <img
