@@ -18,6 +18,13 @@ import type {
 export const API_ORIGIN: string =
   import.meta.env.VITE_API_ORIGIN ?? 'http://localhost:3001';
 
+/** National anthem defaults, used whenever the site config leaves them blank. */
+export const DEFAULT_ANTHEM = {
+  title: '自由之風的吹拂',
+  altTitle: '頌我那繁星照耀之土地',
+  url: 'https://www.micropedia.site/images/c/c6/%E8%99%9B%E5%A2%83%E6%B0%91%E4%B8%BB%E5%85%B1%E5%92%8C%E5%9C%8B%E5%9C%8B%E6%AD%8C.mp3',
+} as const;
+
 /** Shown whenever the API is unreachable, so the site never renders blank. */
 export const FALLBACK_CONFIG: SiteConfig = {
   nationName: '虛境民主共和國',
@@ -27,6 +34,9 @@ export const FALLBACK_CONFIG: SiteConfig = {
   motto: 'TODO：國家格言待定',
   intro:
     '歡迎來到虛境民主共和國（VDR）官方網站。本站彙整國家公告、百科、邦交資訊與申請表單；API 尚未連線時，將顯示預設內容。',
+  anthemTitle: DEFAULT_ANTHEM.title,
+  anthemAltTitle: DEFAULT_ANTHEM.altTitle,
+  anthemUrl: DEFAULT_ANTHEM.url,
 };
 
 async function fetchJson<T>(path: string): Promise<T> {

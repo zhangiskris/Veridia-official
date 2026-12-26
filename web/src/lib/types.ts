@@ -16,6 +16,9 @@ export interface SiteConfig {
   discordUrl?: string;
   discordSupportUrl?: string | null;
   wikiUrl?: string | null;
+  anthemTitle?: string | null;
+  anthemAltTitle?: string | null;
+  anthemUrl?: string | null;
 }
 
 export interface AnnouncementAttachment {

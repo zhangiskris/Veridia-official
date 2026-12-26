@@ -413,6 +413,9 @@ const settingsSchema = z.object({
   wikiUrl: optionalText(2000),
   discordChannelId: optionalText(50),
   discordSupportUrl: optionalText(2000),
+  anthemTitle: optionalText(200),
+  anthemAltTitle: optionalText(200),
+  anthemUrl: optionalUrl(2000),
 });
 
 export function createAdminSettingsRouter(): Router {
@@ -464,6 +467,9 @@ export function createAdminSettingsRouter(): Router {
           wikiUrl: data.wikiUrl ?? null,
           discordChannelId: data.discordChannelId ?? null,
           discordSupportUrl: data.discordSupportUrl ?? null,
+          anthemTitle: data.anthemTitle ?? null,
+          anthemAltTitle: data.anthemAltTitle ?? null,
+          anthemUrl: data.anthemUrl ?? null,
         },
       });
       await logAudit(prisma, req.user!.discordId, 'SiteConfig.update', 'SiteConfig', '1', {

@@ -545,6 +545,9 @@ export function SettingsTab() {
           wikiUrl: settings.data.wikiUrl ?? '',
           discordChannelId: settings.data.discordChannelId ?? '',
           discordSupportUrl: settings.data.discordSupportUrl ?? '',
+          anthemTitle: settings.data.anthemTitle ?? '',
+          anthemAltTitle: settings.data.anthemAltTitle ?? '',
+          anthemUrl: settings.data.anthemUrl ?? '',
         }
       : {});
 
@@ -596,6 +599,9 @@ export function SettingsTab() {
           {field('discordSupportUrl', 'Discord 客服連結')}
           {field('wikiUrl', '外部百科連結')}
           {field('discordChannelId', '公告頻道 ID', 'text', '留空則使用伺服器環境變數 DISCORD_CHANNEL_ID。')}
+          {field('anthemTitle', '國歌名稱', 'text', '留空則顯示預設國歌「自由之風的吹拂」。')}
+          {field('anthemAltTitle', '國歌別名（又稱）', 'text', '留空則顯示預設別名「頌我那繁星照耀之土地」。')}
+          {field('anthemUrl', '國歌音檔網址', 'text', 'http/https 音檔直連（mp3 等），首頁點播放才串流載入；留空則使用預設音檔。')}
         </div>
         <Button className="mt-5" onClick={() => save.mutate()} disabled={save.isPending}>
           {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}

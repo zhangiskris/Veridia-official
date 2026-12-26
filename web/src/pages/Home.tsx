@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -5,11 +6,16 @@ import {
   ChevronDown,
   FileText,
   Flag,
+  ExternalLink,
   Headset,
+  Loader2,
   MessageCircle,
+  Music,
+  Pause,
+  Play,
   Siren,
 } from 'lucide-react';
-import { useAnnouncements, useSiteConfig, useSymbols } from '../lib/api';
+import { DEFAULT_ANTHEM, useAnnouncements, useSiteConfig, useSymbols } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
 import { EmptyState, LoadingState } from '../components/States';
@@ -30,6 +36,157 @@ function SectionHeader({ title, index }: { title: string; index: string }) {
   );
 }
 
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** National anthem card with a tap-to-stream player (preload="none"). */
+function AnthemCard({ title, altTitle, url }: { title: string; altTitle: string; url: string }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(Number.NaN);
+
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing) {
+      audio.pause();
+      return;
+    }
+    setError(false);
+    setLoading(true);
+    audio.play().catch(() => {
+      setLoading(false);
+      setPlaying(false);
+      setError(true);
+    });
+  };
+
+  const seekToRatio = (ratio: number) => {
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(duration) || duration <= 0) return;
+    const next = Math.min(Math.max(ratio, 0), 1) * duration;
+    audio.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  const progress =
+    Number.isFinite(duration) && duration > 0 ? Math.min(currentTime / duration, 1) : 0;
+
+  return (
+    <Card className="mt-6 overflow-hidden transition-colors hover:border-neon/40">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge>國歌</Badge>
+          <span className="font-mono text-[11px] tracking-[0.3em] text-muted">
+            NATIONAL ANTHEM
+          </span>
+        </div>
+        <CardTitle className="flex items-center gap-2.5 text-2xl">
+          <Music className="size-6 shrink-0 text-neon" aria-hidden />
+          {title}
+        </CardTitle>
+        {altTitle ? (
+          <CardDescription className="text-base">又稱《{altTitle}》</CardDescription>
+        ) : null}
+      </CardHeader>
+      <CardContent>
+        <audio
+          ref={audioRef}
+          src={url}
+          preload="none"
+          onPlaying={() => {
+            setPlaying(true);
+            setLoading(false);
+          }}
+          onPause={() => setPlaying(false)}
+          onWaiting={() => setLoading(true)}
+          onCanPlay={() => setLoading(false)}
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+          onDurationChange={(e) => setDuration(e.currentTarget.duration)}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onEnded={() => {
+            setPlaying(false);
+            setCurrentTime(0);
+          }}
+          onError={() => {
+            setLoading(false);
+            setPlaying(false);
+            setError(true);
+          }}
+        />
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={playing ? '暫停國歌' : '播放國歌'}
+            className="flex size-14 shrink-0 items-center justify-center rounded-full border border-neon/60 bg-neon/10 text-neon transition-colors hover:bg-neon/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/70"
+          >
+            {loading ? (
+              <Loader2 className="size-6 animate-spin" aria-hidden />
+            ) : playing ? (
+              <Pause className="size-6" aria-hidden />
+            ) : (
+              <Play className="ml-0.5 size-6" aria-hidden />
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="國歌播放進度"
+              aria-valuemin={0}
+              aria-valuemax={Number.isFinite(duration) ? Math.round(duration) : 0}
+              aria-valuenow={Math.round(currentTime)}
+              aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
+              className="flex h-11 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/70"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                seekToRatio((e.clientX - rect.left) / rect.width);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                e.preventDefault();
+                if (!Number.isFinite(duration) || duration <= 0) return;
+                seekToRatio((currentTime + (e.key === 'ArrowRight' ? 5 : -5)) / duration);
+              }}
+            >
+              <div className="relative h-1.5 w-full overflow-hidden rounded bg-line">
+                <div
+                  className="absolute inset-y-0 left-0 rounded bg-neon"
+                  style={{ width: `${progress * 100}%` }}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between font-mono text-xs text-muted">
+              <span>{formatTime(currentTime)}</span>
+              <span>{loading && !playing ? '載入中…' : formatTime(duration)}</span>
+            </div>
+          </div>
+        </div>
+        {error ? (
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+            音檔載入失敗，請檢查網路後再試，或
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-neon hover:underline"
+            >
+              開啟音檔 <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function HomePage() {
   const { config, isFallback } = useSiteConfig();
   const announcements = useAnnouncements();
@@ -42,6 +199,11 @@ export function HomePage() {
     symbols.items.find((s) => s.imageUrl ?? s.url);
   const flagImage = flagSymbol ? (flagSymbol.imageUrl ?? flagSymbol.url) : undefined;
   const nameEn = (config.nationNameEn ?? 'Veridia Democratic Republic').toUpperCase();
+  const anthem = {
+    title: config.anthemTitle?.trim() || DEFAULT_ANTHEM.title,
+    altTitle: config.anthemAltTitle?.trim() || DEFAULT_ANTHEM.altTitle,
+    url: config.anthemUrl?.trim() || DEFAULT_ANTHEM.url,
+  };
 
   return (
     <div className="flex flex-col gap-20">
@@ -163,6 +325,7 @@ export function HomePage() {
               })}
             </ul>
           )}
+          <AnthemCard key={anthem.url} title={anthem.title} altTitle={anthem.altTitle} url={anthem.url} />
         </section>
       </FadeUp>
 

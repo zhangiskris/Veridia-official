@@ -9,6 +9,10 @@ export const defaultSiteConfig = {
   wikiUrl: null,
   discordChannelId: null,
   discordSupportUrl: null,
+  anthemTitle: '自由之風的吹拂',
+  anthemAltTitle: '頌我那繁星照耀之土地',
+  anthemUrl:
+    'https://www.micropedia.site/images/c/c6/%E8%99%9B%E5%A2%83%E6%B0%91%E4%B8%BB%E5%85%B1%E5%92%8C%E5%9C%8B%E5%9C%8B%E6%AD%8C.mp3',
 } as const;
 
 /** Allowed category / status values, enforced with Zod at the API layer. */

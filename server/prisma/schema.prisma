@@ -193,6 +193,9 @@ model SiteConfig {
   wikiUrl           String?
   discordChannelId  String?
   discordSupportUrl String?
+  anthemTitle       String?
+  anthemAltTitle    String?
+  anthemUrl         String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 }
