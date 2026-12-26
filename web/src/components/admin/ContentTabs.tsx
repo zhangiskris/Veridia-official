@@ -18,7 +18,7 @@ import { ErrorNote, Field, Modal, NoticeBanner, inputClass, selectClass, type No
 /** Phase 4 admin tabs: config-driven CRUD for symbols/wiki/allies/pages,
  *  plus the site-settings form. Same styling as AnnouncementsTab. */
 
-type FieldKind = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'date' | 'image';
+type FieldKind = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'date' | 'image' | 'flag';
 
 interface FieldDef {
   key: string;
@@ -52,6 +52,28 @@ function toFormValue(kind: FieldKind, value: unknown): string | boolean {
   if (value === null || value === undefined) return kind === 'number' ? '0' : '';
   if (kind === 'date' && typeof value === 'string') return value.slice(0, 10);
   return String(value);
+}
+
+/**
+ * Rasterize an uploaded flag to a PNG data URL capped at 512px wide
+ * (iteratively downscaled until under ~350k chars) for DB storage.
+ * SVG uploads are drawn to canvas, so no markup is ever stored.
+ */
+async function flagFileToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  let width = Math.min(512, bitmap.width);
+  for (;;) {
+    const scale = width / bitmap.width;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas unavailable');
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/png');
+    if (url.length <= 350_000 || width <= 128) return url;
+    width = Math.round(width * 0.7);
+  }
 }
 
 function CrudTab({ config }: { config: CrudTabConfig }) {
@@ -148,7 +170,7 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
                 label={field.label}
                 required={field.required}
                 hint={field.hint}
-                className={field.kind === 'textarea' || field.kind === 'image' ? 'sm:col-span-2' : undefined}
+                className={field.kind === 'textarea' || field.kind === 'image' || field.kind === 'flag' ? 'sm:col-span-2' : undefined}
               >
                 {field.kind === 'textarea' ? (
                   <textarea
@@ -206,6 +228,43 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
                       onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
                     />
                   </div>
+                ) : field.kind === 'flag' ? (
+                  <div className="flex flex-col gap-2">
+                    {typeof form[field.key] === 'string' && form[field.key] ? (
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={String(form[field.key])}
+                          alt="國旗預覽"
+                          className="h-14 w-20 rounded border border-line object-cover"
+                        />
+                        <Button
+                          variant="outline"
+                          onClick={() => setForm({ ...form, [field.key]: '' })}
+                        >
+                          移除旗幟
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted">尚未設定旗幟，前台會顯示地球圖示。</p>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                      className="text-sm text-muted"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        flagFileToDataUrl(file)
+                          .then((url) =>
+                            setForm((prev) => (prev ? { ...prev, [field.key]: url } : prev)),
+                          )
+                          .catch(() =>
+                            setNotice({ kind: 'error', text: '圖片讀取失敗，請換一張圖片再試。' }),
+                          );
+                      }}
+                    />
+                  </div>
                 ) : (
                   <input
                     className={inputClass}
@@ -237,6 +296,13 @@ function CrudTab({ config }: { config: CrudTabConfig }) {
       <div className="flex flex-col gap-2">
         {(list.data ?? []).map((item) => (
           <Card key={String(item.id)} className="flex items-center gap-3 px-4 py-3">
+            {config.resource === 'allies' && typeof item.flagImage === 'string' && item.flagImage ? (
+              <img
+                src={item.flagImage}
+                alt=""
+                className="h-8 w-12 shrink-0 rounded border border-line object-cover"
+              />
+            ) : null}
             {config.resource === 'symbols' && typeof item.imageUrl === 'string' ? (
               <img
                 src={item.imageUrl}
@@ -394,6 +460,12 @@ export function AlliesTab() {
         fields: [
           { key: 'countryName', label: '國家名稱', kind: 'text', required: true },
           { key: 'visaStatus', label: '外交／簽證狀態', kind: 'text', required: true },
+          {
+            key: 'flagImage',
+            label: '國家旗幟',
+            kind: 'flag',
+            hint: '上傳旗幟圖片，前台邦交國列表會顯示在國名旁邊；不設定則顯示地球圖示。',
+          },
           { key: 'sortOrder', label: '排序', kind: 'number' },
         ],
       }}

@@ -41,7 +41,16 @@ export function AlliesPage() {
                     className="flex flex-col gap-2 px-5 py-4 transition-colors hover:bg-bg/60 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex items-start gap-3">
-                      <Globe2 className="mt-0.5 size-5 shrink-0 text-neon" aria-hidden />
+                      {relation.flagImage ? (
+                        <img
+                          src={relation.flagImage}
+                          alt={`${relation.countryName ?? relation.country ?? ''}國旗`}
+                          className="mt-0.5 h-7 w-10 shrink-0 rounded-sm border border-line object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Globe2 className="mt-0.5 size-5 shrink-0 text-neon" aria-hidden />
+                      )}
                       <div>
                         <p className="font-heading font-semibold">
                           {relation.countryName ?? relation.country}

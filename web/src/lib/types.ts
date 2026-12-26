@@ -131,6 +131,8 @@ export interface DiplomaticRelation {
   countryEn?: string;
   visaStatus?: string;
   status?: string;
+  /** Flag thumbnail data URL; null/absent = globe icon. */
+  flagImage?: string | null;
   note?: string;
   establishedAt?: string;
 }

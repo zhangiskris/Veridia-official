@@ -167,6 +167,18 @@ const wikiSchema = z.object({
 const allySchema = z.object({
   countryName: z.string().min(1).max(200),
   visaStatus: z.string().min(1).max(200),
+  // Flag thumbnail stored in DB as data URL. Raster only (no SVG: stored
+  // markup would be an XSS vector); the admin UI rasterizes uploads to PNG
+  // capped at 512px wide, so 500k chars is generous headroom.
+  flagImage: z
+    .union([
+      z
+        .string()
+        .max(500_000)
+        .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
+      z.null(),
+    ])
+    .optional(),
   sortOrder: z.number().int().min(-9999).max(9999).default(0),
 });
 
