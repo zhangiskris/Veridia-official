@@ -421,6 +421,27 @@ export function hashQueryToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+/** Submissions the owner may still edit. Once approved/rejected the record
+ *  is read-only so an approved application cannot be silently changed. */
+export const EDITABLE_STATUSES = ['待審核', '審核中'] as const;
+
+function ownSubmissionView(item: {
+  id: string; status: string; applicantName: string; discordHandle: string;
+  answers: unknown; adminNote: string | null; createdAt: Date; updatedAt: Date;
+}) {
+  return {
+    id: item.id,
+    status: item.status,
+    editable: (EDITABLE_STATUSES as readonly string[]).includes(item.status),
+    applicantName: item.applicantName,
+    discordHandle: item.discordHandle,
+    answers: item.answers ?? {},
+    adminNote: item.adminNote,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
 export function createPublicFormsRouter(): Router {
   const router = Router();
 
@@ -432,6 +453,11 @@ export function createPublicFormsRouter(): Router {
   router.post(
     '/uploads/presign',
     wrap(async (req, res) => {
+      const sessionUser = await verifySessionUser(req);
+      if (!sessionUser) {
+        res.status(401).json({ error: '請先登入 Discord 帳號再填寫表單' });
+        return;
+      }
       if (rateLimited(req, 30, 10 * 60 * 1000)) {
         res.status(429).json({ error: '請求過於頻繁，請稍後再試' });
         return;
@@ -485,6 +511,11 @@ export function createPublicFormsRouter(): Router {
   router.post(
     '/forms/:slug/submissions',
     wrap(async (req, res) => {
+      const sessionUser = await verifySessionUser(req);
+      if (!sessionUser) {
+        res.status(401).json({ error: '請先登入 Discord 帳號再填寫表單' });
+        return;
+      }
       if (rateLimited(req, 10, 10 * 60 * 1000)) {
         res.status(429).json({ error: '送出過於頻繁，請稍後再試' });
         return;
@@ -506,33 +537,147 @@ export function createPublicFormsRouter(): Router {
         res.status(404).json({ error: 'form not found' });
         return;
       }
+      const existing = await prisma.formSubmission.findFirst({
+        where: { templateId: template.id, submitterUserId: sessionUser.id },
+      });
+      if (existing) {
+        res.status(409).json({
+          error: '你已送出過這份表單，一個帳號只能填一次；如需更改請使用編輯功能',
+          code: 'already_submitted',
+          submissionId: existing.id,
+          status: existing.status,
+        });
+        return;
+      }
       const result = validateAnswers(templateFields(template), parsed.data.answers);
       if ('error' in result) {
         res.status(400).json({ error: result.error });
         return;
       }
       const queryToken = crypto.randomBytes(24).toString('base64url');
+      try {
+        const submission = await prisma.formSubmission.create({
+          data: {
+            templateId: template.id,
+            formType: template.category,
+            formSlug: template.slug,
+            applicantName: parsed.data.applicantName.trim(),
+            discordHandle: parsed.data.discordHandle.trim(),
+            answers: result.cleaned as object,
+            status: '待審核',
+            queryTokenHash: hashQueryToken(queryToken),
+            submitterUserId: sessionUser.id,
+          },
+        });
+        res.status(201).json({
+          id: submission.id,
+          status: submission.status,
+          formSlug: submission.formSlug,
+          createdAt: submission.createdAt,
+          queryToken,
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code === 'P2002') {
+          res.status(409).json({
+            error: '你已送出過這份表單，一個帳號只能填一次；如需更改請使用編輯功能',
+            code: 'already_submitted',
+          });
+          return;
+        }
+        throw error;
+      }
+    }),
+  );
+
+  /** Own submission for a form (null when not submitted yet). */
+  router.get(
+    '/forms/:slug/my-submission',
+    wrap(async (req, res) => {
       const sessionUser = await verifySessionUser(req);
-      const submission = await prisma.formSubmission.create({
+      if (!sessionUser) {
+        res.status(401).json({ error: '請先登入 Discord 帳號再填寫表單' });
+        return;
+      }
+      const prisma = getPrisma();
+      if (!prisma) {
+        res.status(503).json({ error: 'database not configured' });
+        return;
+      }
+      const template = await prisma.formTemplate.findFirst({
+        where: { slug: req.params.slug, published: true },
+      });
+      if (!template) {
+        res.status(404).json({ error: 'form not found' });
+        return;
+      }
+      const item = await prisma.formSubmission.findFirst({
+        where: { templateId: template.id, submitterUserId: sessionUser.id },
+      });
+      res.json({ submission: item ? ownSubmissionView(item) : null });
+    }),
+  );
+
+  /** Edit own submission in place; locked once approved/rejected. */
+  router.put(
+    '/forms/:slug/my-submission',
+    wrap(async (req, res) => {
+      const sessionUser = await verifySessionUser(req);
+      if (!sessionUser) {
+        res.status(401).json({ error: '請先登入 Discord 帳號再填寫表單' });
+        return;
+      }
+      if (rateLimited(req, 10, 10 * 60 * 1000)) {
+        res.status(429).json({ error: '送出過於頻繁，請稍後再試' });
+        return;
+      }
+      const parsed = submitSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid body' });
+        return;
+      }
+      const prisma = getPrisma();
+      if (!prisma) {
+        res.status(503).json({ error: 'database not configured' });
+        return;
+      }
+      const template = await prisma.formTemplate.findFirst({
+        where: { slug: req.params.slug, published: true },
+      });
+      if (!template) {
+        res.status(404).json({ error: 'form not found' });
+        return;
+      }
+      const existing = await prisma.formSubmission.findFirst({
+        where: { templateId: template.id, submitterUserId: sessionUser.id },
+      });
+      if (!existing) {
+        res.status(404).json({ error: '尚未送出這份表單' });
+        return;
+      }
+      if (!(EDITABLE_STATUSES as readonly string[]).includes(existing.status)) {
+        res.status(409).json({
+          error: `此申請已${existing.status}，無法再編輯；如需更改請聯繫客服`,
+          code: 'submission_locked',
+          status: existing.status,
+        });
+        return;
+      }
+      const result = validateAnswers(templateFields(template), parsed.data.answers);
+      if ('error' in result) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      const item = await prisma.formSubmission.update({
+        where: { id: existing.id },
         data: {
-          templateId: template.id,
-          formType: template.category,
-          formSlug: template.slug,
           applicantName: parsed.data.applicantName.trim(),
           discordHandle: parsed.data.discordHandle.trim(),
           answers: result.cleaned as object,
+          // Edited content needs a fresh look from reviewers.
           status: '待審核',
-          queryTokenHash: hashQueryToken(queryToken),
-          submitterUserId: sessionUser?.id ?? null,
         },
       });
-      res.status(201).json({
-        id: submission.id,
-        status: submission.status,
-        formSlug: submission.formSlug,
-        createdAt: submission.createdAt,
-        queryToken,
-      });
+      res.json({ submission: ownSubmissionView(item) });
     }),
   );
 

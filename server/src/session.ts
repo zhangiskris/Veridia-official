@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 
 export const SESSION_COOKIE = 'vdr_session';
 export const STATE_COOKIE = 'vdr_oauth_state';
+export const RETURN_COOKIE = 'vdr_oauth_return';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function sessionSecret(): string | null {
@@ -111,4 +112,52 @@ export function verifyState(req: Request, state: string | undefined): boolean {
 
 export function clearStateCookie(res: Response): void {
   res.clearCookie(STATE_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: cookieSameSite(), path: '/' });
+}
+
+/** Strict same-site path check for post-login returnTo (no open redirect):
+ *  must be an absolute path on this site, no scheme/host/backslash tricks. */
+export function sanitizeReturnTo(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const path = value.trim();
+  if (!path.startsWith('/') || path.startsWith('//')) return null;
+  if (path.length > 300) return null;
+  if (/[\\\s<>"']/.test(path)) return null;
+  if (path.includes('://')) return null;
+  // Only allow known public routes as return targets.
+  if (!/^\/(forms\/[a-z0-9]+(?:-[a-z0-9]+)*|forms|admin|wiki|allies|submissions\/[A-Za-z0-9_-]+)?(\?[A-Za-z0-9_=&%+.-]*)?$/.test(path)) {
+    return null;
+  }
+  return path;
+}
+
+/** Signed returnTo cookie, set at OAuth start, read once at callback. */
+export function setReturnCookie(res: Response, returnTo: string): void {
+  const secret = sessionSecret();
+  if (!secret) return;
+  const body = Buffer.from(returnTo).toString('base64url');
+  res.cookie(RETURN_COOKIE, `${body}.${sign(body, secret)}`, {
+    httpOnly: true,
+    secure: cookieSecure(),
+    sameSite: cookieSameSite(),
+    path: '/',
+    maxAge: 10 * 60 * 1000,
+  });
+}
+
+export function readReturnCookie(req: Request): string | null {
+  const secret = sessionSecret();
+  if (!secret) return null;
+  const cookie = parseCookies(req)[RETURN_COOKIE];
+  if (!cookie) return null;
+  const [body, signature] = cookie.split('.');
+  if (!body || !signature || !safeEqual(signature, sign(body, secret))) return null;
+  try {
+    return sanitizeReturnTo(Buffer.from(body, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export function clearReturnCookie(res: Response): void {
+  res.clearCookie(RETURN_COOKIE, { httpOnly: true, secure: cookieSecure(), sameSite: cookieSameSite(), path: '/' });
 }

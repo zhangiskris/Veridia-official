@@ -2,13 +2,17 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { PrismaClient, User } from '@prisma/client';
 import { getPrisma } from './db';
 import {
+  clearReturnCookie,
   clearSessionCookie,
   clearStateCookie,
   createSessionToken,
   createState,
   parseCookies,
+  readReturnCookie,
+  sanitizeReturnTo,
   SESSION_COOKIE,
   sessionSecret,
+  setReturnCookie,
   setSessionCookie,
   setStateCookie,
   verifySessionToken,
@@ -157,7 +161,7 @@ async function issueSession(res: Response, user: User): Promise<boolean> {
 export function createAuthRouter(): Router {
   const router = Router();
 
-  router.get('/discord/start', (_req: Request, res: Response) => {
+  router.get('/discord/start', (req: Request, res: Response) => {
     const config = oauthConfig();
     if (!config) {
       res.status(503).json({ error: 'discord oauth not configured' });
@@ -169,6 +173,9 @@ export function createAuthRouter(): Router {
       return;
     }
     setStateCookie(res, state.cookieValue);
+    const returnTo = sanitizeReturnTo(req.query.returnTo);
+    if (returnTo) setReturnCookie(res, returnTo);
+    else clearReturnCookie(res);
     const params = new URLSearchParams({
       client_id: config.clientId,
       redirect_uri: `${apiOrigin()}/api/auth/discord/callback`,
@@ -181,9 +188,13 @@ export function createAuthRouter(): Router {
 
   router.get('/discord/callback', (req: Request, res: Response, next: NextFunction) => {
     void (async () => {
+      const returnTo = readReturnCookie(req);
       const fail = (reason: string) => {
         clearStateCookie(res);
-        res.redirect(`${webOrigin()}/admin?error=${encodeURIComponent(reason)}`);
+        clearReturnCookie(res);
+        const target = returnTo ?? '/admin';
+        const sep = target.includes('?') ? '&' : '?';
+        res.redirect(`${webOrigin()}${target}${sep}error=${encodeURIComponent(reason)}`);
       };
       const config = oauthConfig();
       if (!config) return fail('oauth_not_configured');
@@ -191,6 +202,7 @@ export function createAuthRouter(): Router {
       const state = typeof req.query.state === 'string' ? req.query.state : undefined;
       if (!code || !verifyState(req, state)) return fail('invalid_state');
       clearStateCookie(res);
+      clearReturnCookie(res);
 
       const tokenRes = await fetch('https://discord.com/api/v10/oauth2/token', {
         method: 'POST',
@@ -236,7 +248,7 @@ export function createAuthRouter(): Router {
       });
       if (!(await issueSession(res, user))) return fail('session_secret_not_configured');
       await logAudit(prisma, user.discordId, 'auth.login.oauth', 'User', user.id);
-      res.redirect(`${webOrigin()}/admin`);
+      res.redirect(`${webOrigin()}${returnTo ?? '/admin'}`);
     })().catch(next);
   });
 

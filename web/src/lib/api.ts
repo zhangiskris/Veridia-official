@@ -219,6 +219,13 @@ export function useForm(slug: string | undefined) {
 
 export const DISCORD_LOGIN_URL = `${API_ORIGIN}/api/auth/discord/start`;
 
+/** Login URL that returns to a same-site path after OAuth (server validates). */
+export function discordLoginUrl(returnTo?: string): string {
+  return returnTo
+    ? `${DISCORD_LOGIN_URL}?returnTo=${encodeURIComponent(returnTo)}`
+    : DISCORD_LOGIN_URL;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -394,6 +401,32 @@ export interface SubmitResult {
   queryToken: string;
 }
 
+export interface MySubmission {
+  id: string;
+  status: string;
+  editable: boolean;
+  applicantName: string;
+  discordHandle: string;
+  answers: Record<string, unknown>;
+  adminNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function useMySubmission(slug: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['my-submission', slug],
+    queryFn: async (): Promise<MySubmission | null> => {
+      const data = await adminFetch<{ submission: MySubmission | null }>(
+        `/api/forms/${encodeURIComponent(slug ?? '')}/my-submission`,
+      );
+      return data.submission;
+    },
+    enabled: Boolean(slug) && enabled,
+    retry: false,
+  });
+}
+
 export const publicFormsApi = {
   presign: (body: {
     formSlug: string;
@@ -413,6 +446,14 @@ export const publicFormsApi = {
     adminFetch<SubmitResult>(
       `/api/forms/${encodeURIComponent(slug)}/submissions`,
       jsonInit('POST', body),
+    ),
+  updateMine: (
+    slug: string,
+    body: { applicantName: string; discordHandle: string; answers: Record<string, unknown> },
+  ) =>
+    adminFetch<{ submission: MySubmission }>(
+      `/api/forms/${encodeURIComponent(slug)}/my-submission`,
+      jsonInit('PUT', body),
     ),
   querySubmission: (id: string, token: string) =>
     adminFetch<{

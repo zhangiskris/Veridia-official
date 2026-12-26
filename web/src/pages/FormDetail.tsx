@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Info, Loader2, Send } from 'lucide-react';
-import { errorMessage, publicFormsApi, useForm, useUploadsConfigured, type SubmitResult } from '../lib/api';
+import { ArrowLeft, CheckCircle2, Info, Loader2, Lock, MessageCircle, Pencil, Send } from 'lucide-react';
+import { discordLoginUrl, errorMessage, publicFormsApi, useForm, useMe, useMySubmission, useUploadsConfigured, type MySubmission, type SubmitResult } from '../lib/api';
 import { cn } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
 import { EmptyState, LoadingState, PageHeading } from '../components/States';
@@ -41,7 +41,7 @@ async function resizeImageToDataUrl(file: File): Promise<string> {
   return url;
 }
 
-function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean }) {
+function FieldControl({ field, value }: { field: FormField; uploadsConfigured?: boolean; value?: unknown }) {
   const id = `field-${fieldKey(field)}`;
   const options = (field.options ?? []).map(optionParts);
 
@@ -54,12 +54,13 @@ function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean
           required={field.required}
           placeholder={field.placeholder}
           rows={5}
+          defaultValue={typeof value === 'string' ? value : undefined}
           className={inputClass}
         />
       );
     case 'select':
       return (
-        <select id={id} name={fieldKey(field)} required={field.required} className={inputClass} defaultValue="">
+        <select id={id} name={fieldKey(field)} required={field.required} className={inputClass} defaultValue={typeof value === 'string' ? value : ''}>
           <option value="" disabled>
             {field.placeholder ?? '請選擇'}
           </option>
@@ -83,6 +84,7 @@ function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean
                 name={fieldKey(field)}
                 value={option.value}
                 required={field.required}
+                defaultChecked={value === option.value}
                 className="accent-[#00f2ff]"
               />
               {option.label}
@@ -102,6 +104,7 @@ function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean
                 type="checkbox"
                 name={fieldKey(field)}
                 value={option.value}
+                defaultChecked={Array.isArray(value) && value.includes(option.value)}
                 className="accent-[#00f2ff]"
               />
               {option.label}
@@ -117,23 +120,34 @@ function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean
             type="checkbox"
             name={fieldKey(field)}
             required={field.required}
+            defaultChecked={value === true}
             className="accent-[#00f2ff]"
           />
           {field.placeholder ?? '是'}
         </label>
       );
-    case 'files':
+    case 'files': {
+      const existing = Array.isArray(value) ? value : [];
       return (
+        <>
+        {existing.length > 0 ? (
+          <p className="mb-2 text-xs text-muted">
+            目前附件：{existing.map((f) => (f as { name?: string }).name ?? '附件').join('、')}
+            （不重新選擇檔案則保留原附件）
+          </p>
+        ) : null}
         <input
           id={id}
           name={fieldKey(field)}
           type="file"
           accept="image/*"
           multiple
-          required={field.required}
+          required={field.required && existing.length === 0}
           className={cn(inputClass, 'file:mr-3 file:rounded file:border-0 file:bg-neon/15 file:px-3 file:py-1 file:text-neon')}
         />
+        </>
       );
+    }
     case 'email':
     case 'date':
     case 'text':
@@ -145,13 +159,14 @@ function FieldControl({ field }: { field: FormField; uploadsConfigured?: boolean
           type={field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : 'text'}
           required={field.required}
           placeholder={field.placeholder}
+          defaultValue={typeof value === 'string' ? value : undefined}
           className={cn(inputClass, field.type === 'date' && 'font-mono [color-scheme:dark]')}
         />
       );
   }
 }
 
-function Field({ field, uploadsConfigured }: { field: FormField; uploadsConfigured: boolean }) {
+function Field({ field, uploadsConfigured, value }: { field: FormField; uploadsConfigured: boolean; value?: unknown }) {
   const id = `field-${fieldKey(field)}`;
   const help = field.helpText ?? field.description;
   const isGroup = field.type === 'radio' || field.type === 'checkboxes';
@@ -165,26 +180,41 @@ function Field({ field, uploadsConfigured }: { field: FormField; uploadsConfigur
         {field.label}
         {field.required ? <span className="ml-1 text-neon" aria-hidden>*</span> : null}
       </label>
-      <FieldControl field={field} uploadsConfigured={uploadsConfigured} />
+      <FieldControl field={field} uploadsConfigured={uploadsConfigured} value={value} />
       {help ? <p className="mt-1.5 text-xs leading-relaxed text-muted">{help}</p> : null}
     </div>
   );
 }
 
+function answerText(value: unknown): string {
+  if (value === true) return '是';
+  if (Array.isArray(value)) {
+    return value
+      .map((v) => (v && typeof v === 'object' ? ((v as { name?: string }).name ?? '附件') : String(v)))
+      .join('、');
+  }
+  return value === undefined || value === null || value === '' ? '（未填）' : String(value);
+}
+
 export function FormDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const form = useForm(slug);
+  const me = useMe();
+  const mine = useMySubmission(slug, Boolean(me.data));
   const uploads = useUploadsConfigured();
   const uploadsConfigured = Boolean(uploads.data?.configured);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<SubmitResult | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [savedEdit, setSavedEdit] = useState<MySubmission | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.data || submitting) return;
     const data = new FormData(event.currentTarget);
     const fields = form.data.fields ?? [];
+    const existingAnswers = mine.data?.answers ?? {};
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -199,7 +229,9 @@ export function FormDetailPage() {
           const files = data.getAll(key).filter(
             (v): v is File => v instanceof File && v.size > 0,
           );
-          if (files.length > 0) {
+          if (files.length === 0 && Array.isArray(existingAnswers[key])) {
+            answers[key] = existingAnswers[key];
+          } else if (files.length > 0) {
             const uploaded = [];
             for (const file of files.slice(0, 5)) {
               if (!file.type.startsWith('image/')) throw new Error(`附件「${file.name}」不是圖片，目前僅支援圖片上傳。`);
@@ -213,12 +245,21 @@ export function FormDetailPage() {
           if (typeof value === 'string' && value !== '') answers[key] = value;
         }
       }
-      const submitted = await publicFormsApi.submit(form.data.slug, {
+      const payload = {
         applicantName: String(data.get('applicantName') ?? ''),
         discordHandle: String(data.get('discordHandle') ?? ''),
         answers,
-      });
-      setResult(submitted);
+      };
+      if (mine.data) {
+        const updated = await publicFormsApi.updateMine(form.data.slug, payload);
+        setSavedEdit(updated.submission);
+        setEditing(false);
+        await mine.refetch();
+      } else {
+        const submitted = await publicFormsApi.submit(form.data.slug, payload);
+        setResult(submitted);
+        await mine.refetch();
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       setSubmitError(errorMessage(error));
@@ -271,18 +312,39 @@ export function FormDetailPage() {
         </p>
       ) : null}
 
-      {result ? (
+      {me.isPending || (me.data && mine.isPending) ? (
+        <LoadingState label="確認登入狀態中…" />
+      ) : !me.data ? (
+        <Card className="max-w-3xl border-neon/30 px-5 py-6 sm:px-8 sm:py-8">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 size-6 shrink-0 text-neon" aria-hidden />
+            <div>
+              <p className="font-heading text-xl font-bold">填寫表單前請先登入 Discord</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                為避免重複送出與洗表單，本站表單需登入 Discord 帳號後填寫，
+                一個帳號一份表單只能送出一次，送出後可再編輯。登入完成會自動回到這份表單。
+              </p>
+              <a
+                href={discordLoginUrl(`/forms/${form.data.slug}`)}
+                className={`${buttonVariants({ size: 'lg' })} mt-5`}
+              >
+                <MessageCircle aria-hidden /> 使用 Discord 登入
+              </a>
+            </div>
+          </div>
+        </Card>
+      ) : result ? (
         <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-neon" aria-hidden />
             <div>
               <p className="font-heading text-xl font-bold">申請已送出</p>
               <p className="mt-1 text-sm leading-relaxed text-muted">
-                目前狀態：{result.status}。請保存以下查詢連結，之後可用它查詢審核進度
-                （查詢碼只會顯示這一次）。
+                目前狀態：{result.status}。之後回到這份表單即可查看或編輯你的申請；
+                也可保存以下查詢連結查詢審核進度（查詢碼只會顯示這一次）。
               </p>
               <p className="mt-3 break-all rounded border border-neon/40 bg-neon/10 px-3 py-2.5 font-mono text-xs text-neon">
-                {`${window.location.origin}/submissions/${result.id}?token=${result.queryToken}`}
+                {`${window.location.origin}${import.meta.env.BASE_URL}submissions/${result.id}?token=${result.queryToken}`}
               </p>
               <Link
                 to={`/submissions/${result.id}?token=${result.queryToken}`}
@@ -293,30 +355,75 @@ export function FormDetailPage() {
             </div>
           </div>
         </Card>
+      ) : mine.data && !editing ? (
+        <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-neon" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="font-heading text-xl font-bold">
+                {savedEdit ? '已儲存修改' : '你已送出這份表單'}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                目前狀態：<span className="text-neon">{mine.data.status}</span>
+                {mine.data.editable
+                  ? '。一個帳號只能送出一次，如需更改請使用編輯，修改後將重新進入待審核。'
+                  : '。此申請已完成審核，無法再編輯；如需更改請聯繫客服。'}
+              </p>
+              {mine.data.adminNote ? (
+                <p className="mt-2 text-sm leading-relaxed text-muted">管理員備註：{mine.data.adminNote}</p>
+              ) : null}
+              <dl className="mt-5 flex flex-col gap-3">
+                <div>
+                  <dt className="text-xs text-muted">{form.data.nameField ?? '申請人姓名'}</dt>
+                  <dd className="mt-0.5 break-words text-sm">{mine.data.applicantName}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">{form.data.discordField ?? 'Discord 帳號'}</dt>
+                  <dd className="mt-0.5 break-words text-sm">{mine.data.discordHandle}</dd>
+                </div>
+                {fields.map((field) => (
+                  <div key={field.id ?? fieldKey(field)}>
+                    <dt className="text-xs text-muted">{field.label}</dt>
+                    <dd className="mt-0.5 break-words text-sm">{answerText(mine.data!.answers[fieldKey(field)])}</dd>
+                  </div>
+                ))}
+              </dl>
+              {mine.data.editable ? (
+                <Button size="lg" className="mt-6" onClick={() => { setSavedEdit(null); setEditing(true); }}>
+                  <Pencil aria-hidden /> 編輯申請
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </Card>
       ) : (
       <Card className="max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
         {fields.length === 0 ? (
           <p className="text-sm text-muted">這份表單尚無欄位，內容建置中。</p>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+            <p className="text-sm text-muted">
+              以 <span className="text-neon">{me.data.user.discordName}</span> 登入中
+              {editing ? '，正在編輯你已送出的申請。' : '。一個帳號一份表單只能送出一次，送出後可再編輯。'}
+            </p>
             <div className="grid gap-6 sm:grid-cols-2">
               <div>
                 <label htmlFor="applicantName" className="mb-2 block text-sm font-medium">
                   {form.data.nameField ?? '申請人姓名'}
                   <span className="ml-1 text-neon" aria-hidden>*</span>
                 </label>
-                <input id="applicantName" name="applicantName" required className={inputClass} />
+                <input id="applicantName" name="applicantName" required className={inputClass} defaultValue={mine.data?.applicantName ?? ''} />
               </div>
               <div>
                 <label htmlFor="discordHandle" className="mb-2 block text-sm font-medium">
                   {form.data.discordField ?? 'Discord 帳號'}
                   <span className="ml-1 text-neon" aria-hidden>*</span>
                 </label>
-                <input id="discordHandle" name="discordHandle" required className={inputClass} />
+                <input id="discordHandle" name="discordHandle" required className={inputClass} defaultValue={mine.data?.discordHandle ?? me.data.user.discordName} />
               </div>
             </div>
             {fields.map((field) => (
-              <Field key={field.id ?? fieldKey(field)} field={field} uploadsConfigured={uploadsConfigured} />
+              <Field key={field.id ?? fieldKey(field)} field={field} uploadsConfigured={uploadsConfigured} value={mine.data?.answers[fieldKey(field)]} />
             ))}
 
             {submitError ? (
@@ -326,11 +433,16 @@ export function FormDetailPage() {
               </div>
             ) : null}
 
-            <div>
+            <div className="flex flex-wrap gap-3">
               <Button type="submit" size="lg" disabled={submitting}>
                 {submitting ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-                {submitting ? '送出中…' : '送出申請'}
+                {submitting ? '儲存中…' : editing ? '儲存修改' : '送出申請'}
               </Button>
+              {editing ? (
+                <Button type="button" size="lg" variant="outline" disabled={submitting} onClick={() => setEditing(false)}>
+                  取消編輯
+                </Button>
+              ) : null}
             </div>
           </form>
         )}
