@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
+  Stamp,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ import {
   SubmissionsTab,
 } from '../components/admin/FormTabs';
 import { ErrorNote } from '../components/admin/fields';
+import { TravelersTab } from '../components/admin/TravelersTab';
 import { LoginCard } from '../components/admin/LoginCard';
 
 const PERMISSION_LABELS: Record<string, string> = {
@@ -68,6 +70,8 @@ interface AdminTab {
   permission: Permission;
   icon: typeof Megaphone;
   description: string;
+  /** Visible only to role = admin (not permission holders / officers). */
+  adminOnly?: boolean;
 }
 
 const TABS: AdminTab[] = [
@@ -91,6 +95,14 @@ const TABS: AdminTab[] = [
     permission: 'submissions',
     icon: Inbox,
     description: '檢視與處理表單提交回覆。',
+  },
+  {
+    id: 'travelers',
+    label: '入境旅客歸檔',
+    permission: 'all',
+    icon: Stamp,
+    description: '管理員專屬的入境旅客名單。',
+    adminOnly: true,
   },
   {
     id: 'form-design',
@@ -205,10 +217,11 @@ export function AdminPage() {
   }
 
   const { user, permissions } = me.data;
-  const visibleTabs = TABS.filter(
-    (tab) =>
-      hasPermission(permissions, tab.permission) ||
-      (tab.id === 'members' && hasPermission(permissions, 'settings')),
+  const visibleTabs = TABS.filter((tab) =>
+    tab.adminOnly
+      ? user.role === 'admin'
+      : hasPermission(permissions, tab.permission) ||
+        (tab.id === 'members' && hasPermission(permissions, 'settings')),
   );
   const activeTab = visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0];
 
@@ -313,6 +326,8 @@ export function AdminPage() {
               <AlliesTab />
             ) : activeTab.id === 'submissions' ? (
               <SubmissionsTab />
+            ) : activeTab.id === 'travelers' && user.role === 'admin' ? (
+              <TravelersTab />
             ) : activeTab.id === 'form-design' ? (
               <FormDesignerTab />
             ) : activeTab.id === 'wiki' ? (

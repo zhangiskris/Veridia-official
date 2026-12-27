@@ -200,6 +200,29 @@ model SiteConfig {
   updatedAt         DateTime  @updatedAt
 }
 
+model TravelerRecord {
+  id                 String    @id @default(cuid())
+  name               String
+  discordHandle      String?
+  discordId          String?
+  nationality        String?
+  entryDate          DateTime  @default(now())
+  exitDate           DateTime?
+  // Status values (validated with Zod at the API layer): 已入境 | 已離境
+  status             String    @default("已入境")
+  note               String?
+  // Source values: manual | submission
+  source             String    @default("manual")
+  sourceSubmissionId String?
+  createdByDiscordId String
+  createdByName      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, entryDate])
+  @@index([sourceSubmissionId])
+}
+
 model AuditLog {
   id             String   @id @default(cuid())
   actorDiscordId String

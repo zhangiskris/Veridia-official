@@ -18,6 +18,7 @@ import {
   createAdminSymbolsRouter,
   createAdminWikiRouter,
 } from './adminContent';
+import { createAdminTravelersRouter } from './adminTravelers';
 import {
   createAdminFormsRouter,
   createAdminSubmissionsRouter,
@@ -98,6 +99,7 @@ export function createApp(): Express {
   app.use('/api/admin/members', createAdminMembersRouter());
   app.use('/api/admin/forms', createAdminFormsRouter());
   app.use('/api/admin/submissions', createAdminSubmissionsRouter());
+  app.use('/api/admin/travelers', createAdminTravelersRouter());
   app.use('/api', createPublicFormsRouter());
 
   app.get('/healthz', (_req: Request, res: Response) => {

@@ -140,6 +140,19 @@ export function requirePermission(name: Permission) {
   };
 }
 
+/** Admin role only (role = admin); permission holders / officers get 403. */
+export function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
+  if (!req.user) {
+    res.status(401).json({ error: 'not authenticated' });
+    return;
+  }
+  if (req.user.role !== 'admin') {
+    res.status(403).json({ error: 'admin only' });
+    return;
+  }
+  next();
+}
+
 function publicUser(user: User) {
   return {
     id: user.id,

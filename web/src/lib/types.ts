@@ -287,6 +287,26 @@ export interface DiscordRoleRow {
   permissions: string[];
 }
 
+export const TRAVELER_STATUSES = ['已入境', '已離境'] as const;
+
+export interface TravelerRecord {
+  id: string;
+  name: string;
+  discordHandle?: string | null;
+  discordId?: string | null;
+  nationality?: string | null;
+  entryDate: string;
+  exitDate?: string | null;
+  status: string;
+  note?: string | null;
+  source: string;
+  sourceSubmissionId?: string | null;
+  createdByDiscordId: string;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MembersResponse {
   users: AdminUser[];
   members: DiscordMemberRow[];

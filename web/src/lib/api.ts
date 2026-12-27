@@ -383,6 +383,7 @@ import type {
   MembersResponse,
   NationalSymbolFull,
   SiteConfigFull,
+  TravelerRecord,
   WikiEntryFull,
 } from './types';
 
@@ -575,5 +576,32 @@ export const adminMembersApi = {
     adminFetch<unknown>(
       `/api/admin/members/users/${encodeURIComponent(String(userId))}/role`,
       jsonInit('PUT', { role }),
+    ),
+};
+
+/** 入境旅客歸檔 (admin role only on the server). */
+export const adminTravelersApi = {
+  list: async (): Promise<TravelerRecord[]> =>
+    asList<TravelerRecord>(await adminFetch('/api/admin/travelers')),
+  create: (body: Record<string, unknown>) =>
+    adminFetch<TravelerRecord>('/api/admin/travelers', jsonInit('POST', body)),
+  update: (id: string, body: Record<string, unknown>) =>
+    adminFetch<TravelerRecord>(
+      `/api/admin/travelers/${encodeURIComponent(id)}`,
+      jsonInit('PUT', body),
+    ),
+  setStatus: (id: string, status: string) =>
+    adminFetch<TravelerRecord>(
+      `/api/admin/travelers/${encodeURIComponent(id)}/status`,
+      jsonInit('PATCH', { status }),
+    ),
+  remove: (id: string) =>
+    adminFetch<{ ok: boolean }>(`/api/admin/travelers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  importSubmission: (submissionId: string) =>
+    adminFetch<TravelerRecord>(
+      `/api/admin/travelers/from-submission/${encodeURIComponent(submissionId)}`,
+      jsonInit('POST', {}),
     ),
 };
