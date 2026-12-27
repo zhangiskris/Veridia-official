@@ -18,7 +18,7 @@ import {
   createAdminSymbolsRouter,
   createAdminWikiRouter,
 } from './adminContent';
-import { createAdminTravelersRouter } from './adminTravelers';
+import { createAdminTravelersRouter, createTravelerStatusRouter } from './adminTravelers';
 import {
   createAdminFormsRouter,
   createAdminSubmissionsRouter,
@@ -74,6 +74,7 @@ export function createApp(): Express {
   const origins = allowedOrigins();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(
     cors({
       credentials: true,
@@ -100,6 +101,7 @@ export function createApp(): Express {
   app.use('/api/admin/forms', createAdminFormsRouter());
   app.use('/api/admin/submissions', createAdminSubmissionsRouter());
   app.use('/api/admin/travelers', createAdminTravelersRouter());
+  app.use('/api', createTravelerStatusRouter());
   app.use('/api', createPublicFormsRouter());
 
   app.get('/healthz', (_req: Request, res: Response) => {

@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/wiki', label: '百科', end: false },
   { to: '/allies', label: '邦交國', end: false },
   { to: '/forms', label: '申請表單', end: false },
+  { to: '/traveler-status', label: '入境狀態查詢', end: false },
 ] as const;
 
 function navLinkClass({ isActive }: { isActive: boolean }) {

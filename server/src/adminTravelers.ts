@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { getPrisma } from './db';
 import { logAudit, requireAdmin, requireAuth, type AuthedRequest } from './auth';
@@ -62,6 +62,39 @@ function parse<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | null 
   return parsed.data;
 }
 
+const BOUND_USER_SELECT = { id: true, discordId: true, discordName: true, avatar: true } as const;
+const WITH_BOUND_USER = { boundUser: { select: BOUND_USER_SELECT } } as const;
+
+const bindSchema = z.object({ userId: z.string().trim().min(1).max(200) });
+
+/** Residence permit numbers use a fixed VDR- prefix (stored uppercase). */
+export function normalizePermitNo(raw: string): string {
+  const v = raw.trim().toUpperCase().replace(/\s+/g, '');
+  return v.startsWith('VDR-') ? v : `VDR-${v.replace(/^VDR-?/, '')}`;
+}
+function isValidPermitNo(v: string): boolean {
+  return /^VDR-[A-Z0-9][A-Z0-9-]*$/.test(v);
+}
+/** Returns an error message, or null when the permit number may be saved.
+ *  `unchanged` exempts legacy numbers that predate the VDR- format. */
+async function permitError(
+  prisma: ReturnType<typeof getPrisma>,
+  permitNo: string | null | undefined,
+  selfId?: string,
+  unchanged = false,
+): Promise<string | null> {
+  if (!permitNo) return null;
+  if (!unchanged && !isValidPermitNo(permitNo)) {
+    return '居留證號格式需為 VDR- 開頭，例如 VDR-20260001';
+  }
+  const dup = await prisma!.travelerRecord.findFirst({
+    where: { residencePermitNo: permitNo, ...(selfId ? { id: { not: selfId } } : {}) },
+    select: { name: true },
+  });
+  if (dup) return `居留證號 ${permitNo} 已被旅客「${dup.name}」使用`;
+  return null;
+}
+
 export function createAdminTravelersRouter(): Router {
   const router = Router();
   router.use(requireAuth, requireAdmin);
@@ -89,8 +122,70 @@ export function createAdminTravelersRouter(): Router {
             : {}),
         },
         orderBy: [{ status: 'asc' }, { entryDate: 'desc' }, { createdAt: 'desc' }],
+        include: WITH_BOUND_USER,
       });
       res.json(items);
+    }),
+  );
+
+  /** Registered Discord accounts an admin can bind to a traveler. */
+  router.get(
+    '/bindable-users',
+    wrap(async (_req, res) => {
+      const prisma = getPrisma()!;
+      const users = await prisma.user.findMany({
+        orderBy: [{ discordName: 'asc' }],
+        select: {
+          ...BOUND_USER_SELECT,
+          travelerRecord: { select: { id: true, name: true } },
+        },
+      });
+      res.json(users);
+    }),
+  );
+
+  router.put(
+    '/:id/bind',
+    wrap(async (req, res) => {
+      const input = parse(bindSchema, req.body, res);
+      if (!input) return;
+      const prisma = getPrisma()!;
+      const [traveler, user] = await Promise.all([
+        prisma.travelerRecord.findUnique({ where: { id: req.params.id } }),
+        prisma.user.findUnique({ where: { id: input.userId } }),
+      ]);
+      if (!traveler) { res.status(404).json({ error: '找不到這筆旅客檔案' }); return; }
+      if (!user) { res.status(404).json({ error: '找不到這個官網帳號' }); return; }
+      const conflict = await prisma.travelerRecord.findUnique({
+        where: { boundUserId: user.id },
+      });
+      if (conflict && conflict.id !== traveler.id) {
+        res.status(409).json({ error: `這個帳號已綁定旅客「${conflict.name}」，請先解除綁定` });
+        return;
+      }
+      const item = await prisma.travelerRecord.update({
+        where: { id: traveler.id },
+        data: { boundUserId: user.id },
+        include: WITH_BOUND_USER,
+      });
+      await logAudit(prisma, req.user!.discordId, 'TravelerRecord.bind', 'TravelerRecord', traveler.id, { userId: user.id });
+      res.json(item);
+    }),
+  );
+
+  router.delete(
+    '/:id/bind',
+    wrap(async (req, res) => {
+      const prisma = getPrisma()!;
+      const traveler = await prisma.travelerRecord.findUnique({ where: { id: req.params.id } });
+      if (!traveler) { res.status(404).json({ error: '找不到這筆旅客檔案' }); return; }
+      const item = await prisma.travelerRecord.update({
+        where: { id: traveler.id },
+        data: { boundUserId: null },
+        include: WITH_BOUND_USER,
+      });
+      await logAudit(prisma, req.user!.discordId, 'TravelerRecord.unbind', 'TravelerRecord', traveler.id);
+      res.json(item);
     }),
   );
 
@@ -100,6 +195,15 @@ export function createAdminTravelersRouter(): Router {
       const input = parse(createSchema, req.body, res);
       if (!input) return;
       const prisma = getPrisma()!;
+      if (input.residencePermitNo) {
+        if (!input.residencePermitNo.trim().toUpperCase().startsWith('VDR-')) {
+          res.status(400).json({ error: '居留證號格式需為 VDR- 開頭，例如 VDR-20260001' });
+          return;
+        }
+        input.residencePermitNo = normalizePermitNo(input.residencePermitNo);
+        const err = await permitError(prisma, input.residencePermitNo);
+        if (err) { res.status(409).json({ error: err }); return; }
+      }
       const item = await prisma.travelerRecord.create({
         data: {
           ...toData(input),
@@ -108,6 +212,7 @@ export function createAdminTravelersRouter(): Router {
           createdByDiscordId: req.user!.discordId,
           createdByName: req.user!.discordName,
         } as never,
+        include: WITH_BOUND_USER,
       });
       await logAudit(prisma, req.user!.discordId, 'TravelerRecord.create', 'TravelerRecord', item.id);
       res.status(201).json(item);
@@ -138,8 +243,16 @@ export function createAdminTravelersRouter(): Router {
         res.status(409).json({ error: '這筆申請已經轉入歸檔了' });
         return;
       }
+      let boundUserId: string | null = null;
+      if (submission.submitterUserId) {
+        const already = await prisma.travelerRecord.findUnique({
+          where: { boundUserId: submission.submitterUserId },
+        });
+        if (!already) boundUserId = submission.submitterUserId;
+      }
       const item = await prisma.travelerRecord.create({
         data: {
+          boundUserId,
           name: submission.applicantName,
           discordHandle: submission.discordHandle || null,
           status: '已入境',
@@ -149,6 +262,7 @@ export function createAdminTravelersRouter(): Router {
           createdByDiscordId: req.user!.discordId,
           createdByName: req.user!.discordName,
         },
+        include: WITH_BOUND_USER,
       });
       await logAudit(prisma, req.user!.discordId, 'TravelerRecord.import', 'TravelerRecord', item.id, {
         submissionId: submission.id,
@@ -168,9 +282,20 @@ export function createAdminTravelersRouter(): Router {
         res.status(404).json({ error: 'not found' });
         return;
       }
+      if (input.residencePermitNo !== undefined && input.residencePermitNo) {
+        const unchanged = input.residencePermitNo === existing.residencePermitNo;
+        if (!unchanged && !input.residencePermitNo.trim().toUpperCase().startsWith('VDR-')) {
+          res.status(400).json({ error: '居留證號格式需為 VDR- 開頭，例如 VDR-20260001' });
+          return;
+        }
+        if (!unchanged) input.residencePermitNo = normalizePermitNo(input.residencePermitNo);
+        const err = await permitError(prisma, input.residencePermitNo, existing.id, unchanged);
+        if (err) { res.status(409).json({ error: err }); return; }
+      }
       const item = await prisma.travelerRecord.update({
         where: { id: req.params.id },
         data: toData(input) as never,
+        include: WITH_BOUND_USER,
       });
       await logAudit(prisma, req.user!.discordId, 'TravelerRecord.update', 'TravelerRecord', req.params.id);
       res.json(item);
@@ -195,6 +320,7 @@ export function createAdminTravelersRouter(): Router {
           input.status === '已離境'
             ? { status: input.status, exitDate: existing.exitDate ?? now }
             : { status: input.status, exitDate: null, entryDate: now },
+        include: WITH_BOUND_USER,
       });
       await logAudit(prisma, req.user!.discordId, 'TravelerRecord.status', 'TravelerRecord', req.params.id, {
         status: input.status,
@@ -215,6 +341,90 @@ export function createAdminTravelersRouter(): Router {
       await prisma.travelerRecord.delete({ where: { id: req.params.id } });
       await logAudit(prisma, req.user!.discordId, 'TravelerRecord.delete', 'TravelerRecord', req.params.id);
       res.json({ ok: true });
+    }),
+  );
+
+  return router;
+}
+
+/* ------------------------------------------------------------------ */
+/* Public entry-status lookup: exact residence-permit number (masked) */
+/* or the logged-in account's own bound record.                       */
+/* ------------------------------------------------------------------ */
+
+function maskName(name: string): string {
+  const chars = [...name.trim()];
+  if (chars.length === 0) return '**';
+  return `${chars[0]}**`;
+}
+
+// Simple per-IP rate limit for the public lookup (anti enumeration).
+const lookupHits = new Map<string, number[]>();
+function lookupRateLimited(req: Request): boolean {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const hits = (lookupHits.get(ip) ?? []).filter((t) => now - t < windowMs);
+  hits.push(now);
+  lookupHits.set(ip, hits);
+  if (lookupHits.size > 5000) lookupHits.clear();
+  return hits.length > 30;
+}
+
+const lookupSchema = z.object({
+  residencePermitNo: z.string().trim().min(1, '請輸入居留證號').max(200),
+});
+
+export function createTravelerStatusRouter(): Router {
+  const router = Router();
+
+  router.post(
+    '/traveler-status',
+    wrap(async (req, res) => {
+      if (lookupRateLimited(req)) {
+        res.status(429).json({ error: '查詢次數過多，請稍後再試' });
+        return;
+      }
+      const input = parse(lookupSchema, req.body, res);
+      if (!input) return;
+      const prisma = getPrisma()!;
+      const record = await prisma.travelerRecord.findFirst({
+        where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
+        orderBy: { updatedAt: 'desc' },
+        select: { name: true, nationality: true, status: true, entryDate: true, exitDate: true },
+      });
+      if (!record) {
+        res.json({ found: false });
+        return;
+      }
+      res.json({
+        found: true,
+        name: maskName(record.name),
+        nationality: record.nationality,
+        status: record.status,
+        entryDate: record.entryDate,
+        exitDate: record.exitDate,
+      });
+    }),
+  );
+
+  router.get(
+    '/my-traveler-status',
+    requireAuth,
+    wrap(async (req, res) => {
+      const prisma = getPrisma()!;
+      const record = await prisma.travelerRecord.findUnique({
+        where: { boundUserId: req.user!.id },
+        select: {
+          name: true,
+          residencePermitNo: true,
+          nationality: true,
+          status: true,
+          entryDate: true,
+          exitDate: true,
+        },
+      });
+      res.json({ bound: Boolean(record), record });
     }),
   );
 

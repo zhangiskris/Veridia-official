@@ -383,7 +383,10 @@ import type {
   MembersResponse,
   NationalSymbolFull,
   SiteConfigFull,
+  BindableUser,
+  MyTravelerStatus,
   TravelerRecord,
+  TravelerStatusLookup,
   WikiEntryFull,
 } from './types';
 
@@ -604,4 +607,25 @@ export const adminTravelersApi = {
       `/api/admin/travelers/from-submission/${encodeURIComponent(submissionId)}`,
       jsonInit('POST', {}),
     ),
+  bindableUsers: async (): Promise<BindableUser[]> =>
+    asList<BindableUser>(await adminFetch('/api/admin/travelers/bindable-users')),
+  bind: (id: string, userId: string) =>
+    adminFetch<TravelerRecord>(
+      `/api/admin/travelers/${encodeURIComponent(id)}/bind`,
+      jsonInit('PUT', { userId }),
+    ),
+  unbind: (id: string) =>
+    adminFetch<TravelerRecord>(`/api/admin/travelers/${encodeURIComponent(id)}/bind`, {
+      method: 'DELETE',
+    }),
+};
+
+/** 前端入境狀態查詢：證號精確查詢（遮罩）/ 登入帳號綁定查詢。 */
+export const travelerStatusApi = {
+  lookup: (residencePermitNo: string) =>
+    adminFetch<TravelerStatusLookup>(
+      '/api/traveler-status',
+      jsonInit('POST', { residencePermitNo }),
+    ),
+  mine: () => adminFetch<MyTravelerStatus>('/api/my-traveler-status'),
 };

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, LogIn, LogOut, Pencil, Plus, Search, Stamp, Trash2 } from 'lucide-react';
-import { adminSubmissionsApi, adminTravelersApi, errorMessage } from '../../lib/api';
+import { Link2, Loader2, LogIn, LogOut, Pencil, Plus, Search, Stamp, Trash2, Unlink } from 'lucide-react';
+import { adminSubmissionsApi, adminTravelersApi, avatarUrl, errorMessage } from '../../lib/api';
 import type { TravelerRecord } from '../../lib/types';
 import { cn } from '../../lib/utils';
 import { Badge } from '../ui/badge';
@@ -61,13 +61,18 @@ const emptyForm = (): FormState => ({
   note: '',
 });
 
+function permitSuffix(full?: string | null): string {
+  if (!full) return '';
+  return full.toUpperCase().startsWith('VDR-') ? full.slice(4) : full;
+}
+
 function formFromRecord(r: TravelerRecord): FormState {
   return {
     name: r.name,
     discordHandle: r.discordHandle ?? '',
     discordId: r.discordId ?? '',
     nationality: r.nationality ?? '',
-    residencePermitNo: r.residencePermitNo ?? '',
+    residencePermitNo: permitSuffix(r.residencePermitNo),
     entryDate: r.entryDate ? r.entryDate.slice(0, 10) : todayTaipei(),
     exitDate: r.exitDate ? r.exitDate.slice(0, 10) : '',
     status: r.status,
@@ -77,12 +82,14 @@ function formFromRecord(r: TravelerRecord): FormState {
 
 function TravelerForm({
   initial,
+  originalPermitNo,
   submitLabel,
   pending,
   onSubmit,
   onCancel,
 }: {
   initial: FormState;
+  originalPermitNo?: string | null;
   submitLabel: string;
   pending: boolean;
   onSubmit: (body: Record<string, unknown>) => void;
@@ -102,7 +109,15 @@ function TravelerForm({
           discordHandle: form.discordHandle.trim() || null,
           discordId: form.discordId.trim() || null,
           nationality: form.nationality.trim() || null,
-          residencePermitNo: form.residencePermitNo.trim() || null,
+          residencePermitNo: (() => {
+            const suffix = form.residencePermitNo.trim().toUpperCase().replace(/^VDR-/, '');
+            if (!suffix) return null;
+            // Legacy number left untouched: keep it exactly as stored.
+            if (originalPermitNo && form.residencePermitNo.trim() === originalPermitNo) {
+              return originalPermitNo;
+            }
+            return `VDR-${suffix}`;
+          })(),
           entryDate: form.entryDate || null,
           exitDate: form.exitDate || null,
           status: form.status,
@@ -154,14 +169,25 @@ function TravelerForm({
           />
         </Field>
         <Field label="居留證號" htmlFor="traveler-residence-permit-no">
-          <input
-            id="traveler-residence-permit-no"
-            className={inputClass}
-            value={form.residencePermitNo}
-            onChange={set('residencePermitNo')}
-            maxLength={200}
-            placeholder="選填，自由填寫"
-          />
+          <div className="flex items-stretch">
+            <span className="flex items-center rounded-l-md border border-r-0 border-line bg-white/[0.04] px-3 font-mono text-sm text-muted">
+              VDR-
+            </span>
+            <input
+              id="traveler-residence-permit-no"
+              className={cn(inputClass, 'rounded-l-none')}
+              value={form.residencePermitNo}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  residencePermitNo: e.target.value.toUpperCase().replace(/^VDR-/, ''),
+                }))
+              }
+              maxLength={200}
+              placeholder="20260001（選填）"
+            />
+          </div>
+          <p className="mt-1.5 text-xs text-muted">完整證號例如 VDR-20260001，只需填後面部分。</p>
         </Field>
         <Field label="狀態" htmlFor="traveler-status">
           <select
@@ -226,6 +252,8 @@ export function TravelersTab() {
   const [editing, setEditing] = useState<TravelerRecord | null>(null);
   const [deleting, setDeleting] = useState<TravelerRecord | null>(null);
   const [importing, setImporting] = useState(false);
+  const [binding, setBinding] = useState<TravelerRecord | null>(null);
+  const [bindQuery, setBindQuery] = useState('');
 
   const list = useQuery({ queryKey: QUERY_KEY, queryFn: adminTravelersApi.list });
   const approved = useQuery({
@@ -274,6 +302,31 @@ export function TravelersTab() {
       setDeleting(null);
       setNotice({ kind: 'success', text: '旅客檔案已刪除。' });
       void invalidate();
+    },
+    onError: fail,
+  });
+  const bindable = useQuery({
+    queryKey: ['admin', 'travelers', 'bindable-users'],
+    queryFn: adminTravelersApi.bindableUsers,
+    enabled: Boolean(binding),
+  });
+  const bind = useMutation({
+    mutationFn: ({ id, userId }: { id: string; userId: string }) =>
+      adminTravelersApi.bind(id, userId),
+    onSuccess: () => {
+      setBinding(null);
+      setNotice({ kind: 'success', text: '已綁定 Discord 帳號。' });
+      void invalidate();
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'travelers', 'bindable-users'] });
+    },
+    onError: fail,
+  });
+  const unbind = useMutation({
+    mutationFn: adminTravelersApi.unbind,
+    onSuccess: () => {
+      setNotice({ kind: 'success', text: '已解除帳號綁定。' });
+      void invalidate();
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'travelers', 'bindable-users'] });
     },
     onError: fail,
   });
@@ -399,6 +452,22 @@ export function TravelersTab() {
                     {r.discordHandle ? ` · Discord：${r.discordHandle}` : ''}
                     {r.residencePermitNo ? ` · 居留證號：${r.residencePermitNo}` : ''}
                   </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+                    {r.boundUser ? (
+                      <>
+                        {avatarUrl(r.boundUser) ? (
+                          <img
+                            src={avatarUrl(r.boundUser) as string}
+                            alt=""
+                            className="size-5 rounded-full"
+                          />
+                        ) : null}
+                        已綁定帳號：{r.boundUser.discordName}
+                      </>
+                    ) : (
+                      '尚未綁定官網帳號'
+                    )}
+                  </p>
                   {r.note ? (
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">
                       {r.note}
@@ -425,6 +494,29 @@ export function TravelersTab() {
                     >
                       <LogIn className="size-4" aria-hidden />
                       重新入境
+                    </Button>
+                  )}
+                  {r.boundUser ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={unbind.isPending}
+                      onClick={() => unbind.mutate(r.id)}
+                    >
+                      <Unlink className="size-4" aria-hidden />
+                      解除綁定
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setBindQuery('');
+                        setBinding(r);
+                      }}
+                    >
+                      <Link2 className="size-4" aria-hidden />
+                      綁定帳號
                     </Button>
                   )}
                   <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
@@ -458,6 +550,7 @@ export function TravelersTab() {
         <Modal title={`編輯旅客：${editing.name}`} onClose={() => setEditing(null)}>
           <TravelerForm
             initial={formFromRecord(editing)}
+            originalPermitNo={editing.residencePermitNo}
             submitLabel="儲存變更"
             pending={update.isPending}
             onSubmit={(body) => update.mutate({ id: editing.id, body })}
@@ -483,6 +576,71 @@ export function TravelersTab() {
               {remove.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
               確定刪除
             </Button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {binding ? (
+        <Modal title={`綁定帳號：${binding.name}`} onClose={() => setBinding(null)}>
+          <p className="text-sm leading-relaxed text-muted">
+            選擇這位旅客在官網登入過的 Discord 帳號。綁定後，他登入官網即可在「入境狀態查詢」看到自己的檔案。一個帳號只能綁一筆旅客。
+          </p>
+          <input
+            className={cn(inputClass, 'mt-4')}
+            value={bindQuery}
+            onChange={(e) => setBindQuery(e.target.value)}
+            placeholder="搜尋 Discord 名稱"
+            aria-label="搜尋可綁定帳號"
+          />
+          <div className="mt-4 flex max-h-[50vh] flex-col gap-2.5 overflow-y-auto">
+            {bindable.isPending ? (
+              <p className="flex items-center gap-2 text-muted">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                載入帳號中…
+              </p>
+            ) : bindable.isError ? (
+              <ErrorNote message={errorMessage(bindable.error)} />
+            ) : (bindable.data ?? []).filter((u) =>
+                u.discordName.toLowerCase().includes(bindQuery.trim().toLowerCase()),
+              ).length === 0 ? (
+              <p className="text-muted">沒有符合的帳號。對方需先用 Discord 登入過官網一次。</p>
+            ) : (
+              (bindable.data ?? [])
+                .filter((u) =>
+                  u.discordName.toLowerCase().includes(bindQuery.trim().toLowerCase()),
+                )
+                .map((u) => {
+                  const taken = Boolean(u.travelerRecord);
+                  return (
+                    <div
+                      key={u.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded border border-line px-4 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {avatarUrl(u) ? (
+                          <img src={avatarUrl(u) as string} alt="" className="size-8 rounded-full" />
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="break-all font-semibold">{u.discordName}</p>
+                          {taken ? (
+                            <p className="text-sm text-muted">
+                              已綁定旅客「{u.travelerRecord?.name}」
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={taken ? 'outline' : 'default'}
+                        disabled={taken || bind.isPending}
+                        onClick={() => bind.mutate({ id: binding.id, userId: u.id })}
+                      >
+                        {taken ? '已被綁定' : '綁定'}
+                      </Button>
+                    </div>
+                  );
+                })
+            )}
           </div>
         </Modal>
       ) : null}

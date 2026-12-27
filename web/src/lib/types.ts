@@ -292,6 +292,17 @@ export interface DiscordRoleRow {
 
 export const TRAVELER_STATUSES = ['已入境', '已離境'] as const;
 
+export interface BoundUser {
+  id: string;
+  discordId: string;
+  discordName: string;
+  avatar?: string | null;
+}
+
+export interface BindableUser extends BoundUser {
+  travelerRecord?: { id: string; name: string } | null;
+}
+
 export interface TravelerRecord {
   id: string;
   name: string;
@@ -305,6 +316,8 @@ export interface TravelerRecord {
   note?: string | null;
   source: string;
   sourceSubmissionId?: string | null;
+  boundUserId?: string | null;
+  boundUser?: BoundUser | null;
   createdByDiscordId: string;
   createdByName?: string | null;
   createdAt: string;
@@ -315,4 +328,25 @@ export interface MembersResponse {
   users: AdminUser[];
   members: DiscordMemberRow[];
   roles: DiscordRoleRow[];
+}
+
+export interface TravelerStatusLookup {
+  found: boolean;
+  name?: string;
+  nationality?: string | null;
+  status?: string;
+  entryDate?: string;
+  exitDate?: string | null;
+}
+
+export interface MyTravelerStatus {
+  bound: boolean;
+  record: {
+    name: string;
+    residencePermitNo?: string | null;
+    nationality?: string | null;
+    status: string;
+    entryDate: string;
+    exitDate?: string | null;
+  } | null;
 }
