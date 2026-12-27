@@ -18,6 +18,9 @@ import {
 import { DEFAULT_ANTHEM, useAnnouncements, useSiteConfig, useSymbols } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
+import { Markdown, stripMarkdown } from '../components/Markdown';
+import { Modal } from '../components/admin/fields';
+import type { Announcement } from '../lib/types';
 import { EmptyState, LoadingState } from '../components/States';
 import { Badge } from '../components/ui/badge';
 import { buttonVariants } from '../components/ui/button';
@@ -190,6 +193,7 @@ function AnthemCard({ title, altTitle, url }: { title: string; altTitle: string;
 export function HomePage() {
   const { config, isFallback } = useSiteConfig();
   const announcements = useAnnouncements();
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const symbols = useSymbols();
   const founded = formatDate(config.foundedDate ?? config.founded ?? config.foundedAt);
   const inviteUrl = config.discordInviteUrl ?? config.discordUrl;
@@ -357,6 +361,12 @@ export function HomePage() {
                 const body = item.content ?? item.body;
                 return (
                   <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAnnouncement(item)}
+                      aria-label={`查看公告全文：${item.title}`}
+                      className="block h-full w-full text-left"
+                    >
                     <Card className="h-full transition-colors hover:border-neon/40">
                       <CardHeader>
                         <div className="flex flex-wrap items-center gap-2">
@@ -379,11 +389,12 @@ export function HomePage() {
                       {body ? (
                         <CardContent>
                           <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-muted">
-                            {body}
+                            {stripMarkdown(body)}
                           </p>
                         </CardContent>
                       ) : null}
                     </Card>
+                    </button>
                   </li>
                 );
               })}
@@ -391,6 +402,58 @@ export function HomePage() {
           )}
         </section>
       </FadeUp>
+
+      {selectedAnnouncement ? (
+        <Modal title={selectedAnnouncement.title} wide onClose={() => setSelectedAnnouncement(null)}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedAnnouncement.category ? <Badge>{selectedAnnouncement.category}</Badge> : null}
+              {selectedAnnouncement.isUrgent ? (
+                <Badge className="border-red-500/60 bg-red-500/10 text-red-300">
+                  <Siren className="size-3" aria-hidden />
+                  緊急
+                </Badge>
+              ) : null}
+              {selectedAnnouncement.documentNo ? (
+                <span className="font-mono text-xs text-muted">{selectedAnnouncement.documentNo}</span>
+              ) : null}
+            </div>
+            <p className="font-mono text-xs text-muted">
+              {[
+                selectedAnnouncement.publisher,
+                formatDate(selectedAnnouncement.publishedAt ?? selectedAnnouncement.createdAt),
+              ]
+                .filter(Boolean)
+                .join(' · ') || '官方發布'}
+            </p>
+            {(selectedAnnouncement.content ?? selectedAnnouncement.body) ? (
+              <Markdown
+                text={(selectedAnnouncement.content ?? selectedAnnouncement.body) as string}
+                className="min-w-0 break-words text-[15px]"
+              />
+            ) : (
+              <p className="text-sm text-muted">（無內文）</p>
+            )}
+            {selectedAnnouncement.attachments && selectedAnnouncement.attachments.length > 0 ? (
+              <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <p className="text-sm font-bold">附件</p>
+                {selectedAnnouncement.attachments.map((att) => (
+                  <a
+                    key={att.url}
+                    href={att.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1.5 break-all text-sm text-neon underline underline-offset-2 hover:opacity-80"
+                  >
+                    <FileText className="size-4 shrink-0" aria-hidden />
+                    {att.name}
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
 
       {/* Forms CTA */}
       <FadeUp>
