@@ -142,6 +142,48 @@ export function createApp(): Express {
   );
 
   app.get(
+    '/api/og-image',
+    wrap(async (_req, res) => {
+      const prisma = requirePrisma(res);
+      if (!prisma) return;
+      const flag = await prisma.nationalSymbol.findFirst({
+        where: { category: '國旗' },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      if (!flag?.imageUrl) {
+        res.status(404).json({ error: 'flag not found' });
+        return;
+      }
+      if (/^https?:\/\//i.test(flag.imageUrl)) {
+        res.redirect(302, flag.imageUrl);
+        return;
+      }
+      const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(flag.imageUrl);
+      if (!match) {
+        res.status(404).json({ error: 'flag image unavailable' });
+        return;
+      }
+      const buffer = match[2]
+        ? Buffer.from(match[3], 'base64')
+        : Buffer.from(decodeURIComponent(match[3]), 'utf8');
+      if (buffer.length === 0) {
+        res.status(404).json({ error: 'flag image unavailable' });
+        return;
+      }
+      // Sniff actual format; stored data URLs may declare png for jpeg bytes.
+      let contentType = match[1] || 'application/octet-stream';
+      if (buffer[0] === 0xff && buffer[1] === 0xd8) contentType = 'image/jpeg';
+      else if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) contentType = 'image/png';
+      else if (buffer.subarray(0, 4).toString('ascii') === 'GIF8') contentType = 'image/gif';
+      else if (buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') contentType = 'image/webp';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', buffer.length);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buffer);
+    }),
+  );
+
+  app.get(
     '/api/wiki',
     wrap(async (_req, res) => {
       const prisma = requirePrisma(res);
