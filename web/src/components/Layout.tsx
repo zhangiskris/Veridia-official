@@ -35,7 +35,7 @@ export function Layout() {
   const location = useLocation();
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg font-sans text-ink">
+    <div className="flex min-h-screen min-w-0 max-w-full flex-col overflow-x-clip bg-bg font-sans text-ink">
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
@@ -113,7 +113,7 @@ export function Layout() {
         ) : null}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
         <Outlet />
       </main>
 

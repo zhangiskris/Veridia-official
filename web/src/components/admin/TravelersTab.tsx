@@ -360,20 +360,20 @@ export function TravelersTab() {
   const importedIds = new Set(records.map((r) => r.sourceSubmissionId).filter(Boolean));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 max-w-full flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 max-w-full">
           <h2 className="font-heading text-2xl font-bold">入境旅客歸檔</h2>
           <p className="mt-1 text-sm text-muted">
             僅管理員可見。目前已入境 {counts.已入境} 人、已離境 {counts.已離境} 人。
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setImporting(true)}>
+        <div className="grid w-full grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:flex sm:w-auto sm:flex-wrap">
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setImporting(true)}>
             <Stamp className="size-4" aria-hidden />
             從居留證申請轉入
           </Button>
-          <Button onClick={() => setCreating(true)}>
+          <Button className="w-full sm:w-auto" onClick={() => setCreating(true)}>
             <Plus className="size-4" aria-hidden />
             手動新增旅客
           </Button>
@@ -383,7 +383,7 @@ export function TravelersTab() {
       {notice ? <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} /> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex gap-1.5" role="tablist" aria-label="旅客狀態篩選">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="旅客狀態篩選">
           {(['全部', '已入境', '已離境'] as Filter[]).map((f) => (
             <button
               key={f}
@@ -402,7 +402,7 @@ export function TravelersTab() {
             </button>
           ))}
         </div>
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
             aria-hidden
@@ -433,9 +433,9 @@ export function TravelersTab() {
       ) : (
         <div className="flex flex-col gap-3">
           {visible.map((r) => (
-            <Card key={r.id} className="px-5 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
+            <Card key={r.id} className="min-w-0 max-w-full overflow-hidden px-4 py-4 sm:px-5">
+              <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0 max-w-full">
                   <p className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold">
                     <span className="break-all">{r.name}</span>
                     <Badge variant={r.status === '已入境' ? 'default' : 'secondary'}>
@@ -445,21 +445,21 @@ export function TravelersTab() {
                       <Badge variant="secondary">居留證申請轉入</Badge>
                     ) : null}
                   </p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                  <p className="mt-1.5 break-words text-sm leading-relaxed text-muted">
                     入境 {dateLabel(r.entryDate)}
                     {r.exitDate ? ` · 離境 ${dateLabel(r.exitDate)}` : ''}
                     {r.nationality ? ` · ${r.nationality}` : ''}
                     {r.discordHandle ? ` · Discord：${r.discordHandle}` : ''}
                     {r.residencePermitNo ? ` · 居留證號：${r.residencePermitNo}` : ''}
                   </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+                  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 break-all text-sm text-muted">
                     {r.boundUser ? (
                       <>
                         {avatarUrl(r.boundUser) ? (
                           <img
                             src={avatarUrl(r.boundUser) as string}
                             alt=""
-                            className="size-5 rounded-full"
+                            className="size-5 shrink-0 rounded-full"
                           />
                         ) : null}
                         已綁定帳號：{r.boundUser.discordName}
@@ -474,11 +474,12 @@ export function TravelersTab() {
                     </p>
                   ) : null}
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-1.5">
+                <div className="grid w-full grid-cols-2 gap-1.5 lg:flex lg:w-auto lg:shrink-0 lg:flex-wrap lg:justify-end">
                   {r.status === '已入境' ? (
                     <Button
                       variant="outline"
                       size="sm"
+                      className="w-full lg:w-auto"
                       disabled={setStatus.isPending}
                       onClick={() => setStatus.mutate({ id: r.id, status: '已離境' })}
                     >
@@ -489,6 +490,7 @@ export function TravelersTab() {
                     <Button
                       variant="outline"
                       size="sm"
+                      className="w-full lg:w-auto"
                       disabled={setStatus.isPending}
                       onClick={() => setStatus.mutate({ id: r.id, status: '已入境' })}
                     >
@@ -500,6 +502,7 @@ export function TravelersTab() {
                     <Button
                       variant="outline"
                       size="sm"
+                      className="w-full lg:w-auto"
                       disabled={unbind.isPending}
                       onClick={() => unbind.mutate(r.id)}
                     >
@@ -510,6 +513,7 @@ export function TravelersTab() {
                     <Button
                       variant="outline"
                       size="sm"
+                      className="w-full lg:w-auto"
                       onClick={() => {
                         setBindQuery('');
                         setBinding(r);
@@ -519,11 +523,11 @@ export function TravelersTab() {
                       綁定帳號
                     </Button>
                   )}
-                  <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
+                  <Button variant="outline" size="sm" className="w-full lg:w-auto" onClick={() => setEditing(r)}>
                     <Pencil className="size-4" aria-hidden />
                     編輯
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setDeleting(r)}>
+                  <Button variant="outline" size="sm" className="w-full lg:w-auto" onClick={() => setDeleting(r)}>
                     <Trash2 className="size-4" aria-hidden />
                     刪除
                   </Button>
