@@ -5,7 +5,7 @@ import { getPrisma } from './db';
 import { logAudit, requireAuth, requirePermission, type AuthedRequest } from './auth';
 import { deleteAnnouncementMessage, DiscordError, publishAnnouncement } from './discord';
 
-const CATEGORIES = ['公告', '政策', '活動', '外交', '其他'] as const;
+const CATEGORIES = ['公告', '政策', '活動', '外交', '建交', '其他'] as const;
 
 const attachmentSchema = z.object({
   name: z.string().min(1).max(200),

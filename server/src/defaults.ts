@@ -16,6 +16,6 @@ export const defaultSiteConfig = {
 } as const;
 
 /** Allowed category / status values, enforced with Zod at the API layer. */
-export const announcementCategories = ['公告', '政策', '活動', '外交', '其他'] as const;
+export const announcementCategories = ['公告', '政策', '活動', '外交', '建交', '其他'] as const;
 export const symbolCategories = ['國旗', '國徽', '其他'] as const;
 export const submissionStatuses = ['待審核', '審核中', '已通過', '已駁回'] as const;

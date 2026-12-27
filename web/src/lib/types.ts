@@ -48,7 +48,7 @@ export interface Announcement {
   attachments?: AnnouncementAttachment[];
 }
 
-export const ANNOUNCEMENT_CATEGORIES = ['公告', '政策', '活動', '外交', '其他'] as const;
+export const ANNOUNCEMENT_CATEGORIES = ['公告', '政策', '活動', '外交', '建交', '其他'] as const;
 
 export type AnnouncementCategory = (typeof ANNOUNCEMENT_CATEGORIES)[number];
 

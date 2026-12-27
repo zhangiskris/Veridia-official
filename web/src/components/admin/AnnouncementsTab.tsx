@@ -89,6 +89,8 @@ interface Draft {
 title: string;
 content: string;
 category: string;
+/** 建交公告的對方國家名（僅表單用，代入模板內文，不另外存欄位）。 */
+allyCountry: string;
 pinned: boolean;
 isUrgent: boolean;
 publisher: string;
@@ -104,6 +106,7 @@ const EMPTY_DRAFT: Draft = {
 title: '',
 content: '',
 category: '公告',
+allyCountry: '',
 pinned: false,
 isUrgent: false,
 publisher: '',
@@ -114,11 +117,41 @@ publishTarget: 'both',
 discordText: null,
 };
 
+
+const DIPLOMATIC_TEMPLATE_RE =
+/^## 我國於西元 (\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日 正式與 (.+?) 建交，願貴我國國泰民安，兩國友誼長存。$/;
+
+function taipeiToday(): { year: string; month: string; day: string } {
+const parts = new Intl.DateTimeFormat('en-CA', {
+timeZone: 'Asia/Taipei',
+year: 'numeric',
+month: '2-digit',
+day: '2-digit',
+}).formatToParts(new Date());
+const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+return { year: get('year'), month: String(Number(get('month'))), day: String(Number(get('day'))) };
+}
+
+/** 建交公告模板；日期預設今天（台北時間），可沿用既有模板的日期。 */
+function diplomaticTemplate(country: string, date = taipeiToday()): string {
+return `## 我國於西元 ${date.year} 年 ${date.month} 月 ${date.day} 日 正式與 ${country.trim() || '某個國家'} 建交，願貴我國國泰民安，兩國友誼長存。`;
+}
+
+function parseDiplomaticTemplate(content: string): { country: string; date: { year: string; month: string; day: string } } | null {
+const match = content.trim().match(DIPLOMATIC_TEMPLATE_RE);
+if (!match) return null;
+return {
+country: match[4] === '某個國家' ? '' : match[4],
+date: { year: match[1], month: match[2], day: match[3] },
+};
+}
+
 function draftFrom(item: Announcement): Draft {
 return {
 title: item.title?? '',
 content: item.content?? item.body?? '',
 category: item.category?? '公告',
+allyCountry: parseDiplomaticTemplate(item.content?? item.body?? '')?.country ?? '',
 pinned: Boolean(item.pinned),
 isUrgent: Boolean(item.isUrgent),
 publisher: item.publisher?? '',
@@ -177,6 +210,7 @@ const [formError, setFormError] = useState<string | null>(null);
 const [deletingId, setDeletingId] = useState<string | number | null>(null);
 const [deleteScope, setDeleteScope] = useState<DeleteScope>('both');
 const [copied, setCopied] = useState(false);
+const [templateNotice, setTemplateNotice] = useState<string | null>(null);
 
 // Auto-dismiss success notices; errors stay until dismissed.
 useEffect(() => {
@@ -199,12 +233,14 @@ setFormOpen(false);
 setEditing(null);
 setDraft(EMPTY_DRAFT);
 setFormError(null);
+setTemplateNotice(null);
 }
 
 function openCreate() {
 setEditing(null);
 setDraft(EMPTY_DRAFT);
 setFormError(null);
+setTemplateNotice(null);
 setFormOpen(true);
 }
 
@@ -212,6 +248,7 @@ function openEdit(item: Announcement) {
 setEditing(item);
 setDraft(draftFrom(item));
 setFormError(null);
+setTemplateNotice(null);
 setFormOpen(true);
 }
 
@@ -288,6 +325,52 @@ const submitting = createMutation.isPending || updateMutation.isPending;
 
 function set<K extends keyof Draft>(key: K, value: Draft[K]) {
 setDraft((prev) => ({...prev, [key]: value}));
+}
+
+
+function handleCategoryChange(category: string) {
+if (category !== '建交') {
+set('category', category);
+return;
+}
+// 選建交自動套模板：內容空白或本來就是模板才替換，手動寫的內容保留不刪。
+const parsed = parseDiplomaticTemplate(draft.content);
+if (!draft.content.trim() || parsed) {
+setTemplateNotice(null);
+setDraft((prev) => ({
+...prev,
+category,
+content: diplomaticTemplate(prev.allyCountry, parsed?.date),
+title: prev.title.trim() ? prev.title : '建交公告',
+}));
+} else {
+setTemplateNotice('已保留你手動寫的內容，未套用建交模板；要套用請按下方「套用建交模板」。');
+set('category', category);
+}
+}
+
+function handleAllyCountryChange(country: string) {
+setDraft((prev) => {
+const parsed = parseDiplomaticTemplate(prev.content);
+const title =
+!prev.title.trim() || prev.title === '建交公告' || /^與.+建交公告$/.test(prev.title)
+? country.trim()
+? `與${country.trim()}建交公告`
+: '建交公告'
+: prev.title;
+return {
+...prev,
+allyCountry: country,
+title,
+// 內容是自動模板（或空白）時即時代入國家名，並沿用模板原本的日期。
+content: parsed || !prev.content.trim() ? diplomaticTemplate(country, parsed?.date) : prev.content,
+};
+});
+}
+
+function applyDiplomaticTemplate() {
+setDraft((prev) => ({ ...prev, content: diplomaticTemplate(prev.allyCountry) }));
+setTemplateNotice(null);
 }
 
 function updateAttachment(index: number, patch: Partial<AnnouncementAttachment>) {
@@ -467,7 +550,7 @@ disabled={submitting}
 id="ann-category"
 className={selectClass}
 value={draft.category}
-onChange={(e) => set('category', e.target.value)}
+onChange={(e) => handleCategoryChange(e.target.value)}
 disabled={submitting}
 >
 {categoryOptions.map((category) => (
@@ -522,6 +605,32 @@ draft.isUrgent? 'left-[18px]': 'left-0.5',
 </button>
 </Field>
 </div>
+
+
+{draft.category === '建交' ? (
+<Field
+label="建交國家"
+htmlFor="ann-ally-country"
+hint="選建交已自動套用模板（日期為今天），填國家名會即時代入內文與標題，內容仍可自由修改。"
+>
+<input
+id="ann-ally-country"
+className={inputClass}
+value={draft.allyCountry}
+onChange={(e) => handleAllyCountryChange(e.target.value)}
+placeholder="某個國家"
+disabled={submitting}
+/>
+</Field>
+) : null}
+{templateNotice ? (
+<div className="flex flex-wrap items-center gap-2">
+<p className="text-xs leading-relaxed text-muted">{templateNotice}</p>
+<Button variant="outline" size="sm" onClick={applyDiplomaticTemplate} disabled={submitting}>
+套用建交模板
+</Button>
+</div>
+) : null}
 
 <Field
 label="內容"
