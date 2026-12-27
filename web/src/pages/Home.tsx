@@ -286,11 +286,14 @@ export function HomePage() {
           ) : (
             <ul className="grid gap-6 md:grid-cols-2">
               {symbols.items.map((symbol) => {
-                // 國徽改用站內去背版，貼合深色卡片；DB 資料不動
+                // 國徽用站內去背版、國旗用站內向量版；DB 資料不動
+                const kind = symbol.category ?? symbol.type;
                 const image =
-                  (symbol.category ?? symbol.type) === '國徽'
+                  kind === '國徽'
                     ? `${import.meta.env.BASE_URL}emblem.svg`
-                    : (symbol.imageUrl ?? symbol.url);
+                    : kind === '國旗'
+                      ? `${import.meta.env.BASE_URL}flag.svg`
+                      : (symbol.imageUrl ?? symbol.url);
                 return (
                   <li key={symbol.id}>
                     <Card className="h-full overflow-hidden transition-colors hover:border-neon/40">
