@@ -425,6 +425,31 @@ export interface MySubmission {
   updatedAt: string;
 }
 
+export interface MySubmissionSummary {
+  id: string;
+  formTitle: string;
+  formSlug: string;
+  status: string;
+  editable: boolean;
+  rejectedAt?: string | null;
+  reapplyAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** All of the signed-in user's own submissions, for the status overview. */
+export function useMySubmissions(enabled: boolean) {
+  return useQuery({
+    queryKey: ['my-submissions'],
+    queryFn: async (): Promise<MySubmissionSummary[]> => {
+      const data = await adminFetch<{ submissions: MySubmissionSummary[] }>('/api/my-submissions');
+      return data.submissions ?? [];
+    },
+    enabled,
+    retry: false,
+  });
+}
+
 export function useMySubmission(slug: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['my-submission', slug],

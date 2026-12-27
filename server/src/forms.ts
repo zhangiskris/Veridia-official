@@ -707,6 +707,44 @@ export function createPublicFormsRouter(): Router {
     }),
   );
 
+  /** All of the signed-in user's own submissions (status overview). */
+  router.get(
+    '/my-submissions',
+    wrap(async (req, res) => {
+      const sessionUser = await verifySessionUser(req);
+      if (!sessionUser) {
+        res.status(401).json({ error: '請先登入 Discord 帳號' });
+        return;
+      }
+      const prisma = getPrisma();
+      if (!prisma) {
+        res.status(503).json({ error: 'database not configured' });
+        return;
+      }
+      await cleanupExpiredRejected(prisma as PrismaClient, {
+        submitterUserId: sessionUser.id,
+      });
+      const items = await prisma.formSubmission.findMany({
+        where: { submitterUserId: sessionUser.id },
+        orderBy: { updatedAt: 'desc' },
+        include: { template: { select: { title: true, slug: true } } },
+      });
+      res.json({
+        submissions: items.map((item) => ({
+          id: item.id,
+          formTitle: item.template?.title ?? item.formSlug,
+          formSlug: item.template?.slug ?? item.formSlug,
+          status: item.status,
+          editable: (EDITABLE_STATUSES as readonly string[]).includes(item.status),
+          rejectedAt: item.rejectedAt,
+          reapplyAt: item.status === '已駁回' ? rejectedReapplyAt(item.rejectedAt) : null,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+        })),
+      });
+    }),
+  );
+
   /** Own submission for a form (null when not submitted yet). */
   router.get(
     '/forms/:slug/my-submission',
