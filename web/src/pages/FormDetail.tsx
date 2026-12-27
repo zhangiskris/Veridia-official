@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Info, Loader2, Lock, MessageCircle, Pencil, Send } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ImagePlus, Info, Loader2, Lock, MessageCircle, Pencil, Send, X } from 'lucide-react';
 import { discordLoginUrl, errorMessage, publicFormsApi, useForm, useMe, useMySubmission, useUploadsConfigured, type MySubmission, type SubmitResult } from '../lib/api';
 import { cn } from '../lib/utils';
 import { FadeUp } from '../components/FadeUp';
@@ -21,7 +21,7 @@ function fieldKey(field: FormField): string {
 }
 
 
-async function resizeImageToDataUrl(file: File): Promise<string> {
+async function resizeImageToDataUrl(file: File, maxChars = 2_800_000): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -33,12 +33,129 @@ async function resizeImageToDataUrl(file: File): Promise<string> {
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   let quality = 0.85;
   let url = canvas.toDataURL('image/jpeg', quality);
-  while (url.length > 2_800_000 && quality > 0.4) {
-    quality -= 0.15;
+  while (url.length > maxChars && quality > 0.4) {
+    quality -= 0.1;
     url = canvas.toDataURL('image/jpeg', quality);
   }
-  if (url.length > 2_800_000) throw new Error(`附件「${file.name}」太大了，請換小一點的圖片。`);
+  if (url.length > maxChars) throw new Error(`附件「${file.name}」太大了，請換小一點的圖片。`);
   return url;
+}
+
+interface FileItem {
+  name: string;
+  size?: number;
+  contentType?: string;
+  dataUrl?: string;
+  key?: string;
+}
+
+function FilesField({ field, value }: { field: FormField; value?: unknown }) {
+  const key = fieldKey(field);
+  const id = `field-${key}`;
+  const maxFiles = field.maxFiles ?? 5;
+  const [items, setItems] = useState<FileItem[]>(
+    Array.isArray(value) ? (value as FileItem[]) : [],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function handleSelect(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const picked = Array.from(fileList);
+    const room = maxFiles - items.length;
+    if (room <= 0) {
+      setError(`最多只能上傳 ${maxFiles} 張，已達上限。`);
+      return;
+    }
+    const accepted = picked.slice(0, room);
+    setError(
+      picked.length > room
+        ? `最多只能上傳 ${maxFiles} 張，超出的 ${picked.length - room} 張未加入。`
+        : null,
+    );
+    setBusy(true);
+    try {
+      const added: FileItem[] = [];
+      // Keep the whole submission within the API body limit when many
+      // images are allowed (e.g. 8 passport photos).
+      const perFileBudget = maxFiles > 5 ? 1_400_000 : 2_800_000;
+      for (const file of accepted) {
+        if (!file.type.startsWith('image/')) {
+          throw new Error(`附件「${file.name}」不是圖片，目前僅支援圖片上傳。`);
+        }
+        const dataUrl = await resizeImageToDataUrl(file, perFileBudget);
+        added.push({ name: file.name, size: file.size, contentType: 'image/jpeg', dataUrl });
+      }
+      setItems((prev) => [...prev, ...added].slice(0, maxFiles));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '圖片處理失敗，請換一張試試。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <input type="hidden" name={`${key}__json`} value={JSON.stringify(items)} />
+      {items.length > 0 ? (
+        <ul className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {items.map((item, index) => (
+            <li key={`${item.name}-${index}`} className="relative">
+              {item.dataUrl ? (
+                <img
+                  src={item.dataUrl}
+                  alt={item.name}
+                  className="h-28 w-full rounded border border-line object-contain bg-bg"
+                />
+              ) : (
+                <span className="flex h-28 items-center justify-center rounded border border-line bg-bg px-2 text-center text-xs text-muted">
+                  {item.name}
+                </span>
+              )}
+              <span className="mt-1 block truncate text-xs text-muted">{item.name}</span>
+              <button
+                type="button"
+                aria-label={`移除 ${item.name}`}
+                onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))}
+                className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-red-500"
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <label
+        htmlFor={id}
+        className={cn(
+          'flex cursor-pointer items-center gap-2.5 rounded border border-dashed border-line bg-bg px-3 py-2.5 text-sm text-muted hover:border-neon/60 hover:text-neon',
+          (busy || items.length >= maxFiles) && 'cursor-not-allowed opacity-50',
+        )}
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
+        {busy
+          ? '圖片處理中…'
+          : items.length >= maxFiles
+            ? `已達上限 ${maxFiles} 張`
+            : `選擇圖片上傳（已選 ${items.length} / ${maxFiles} 張）`}
+      </label>
+      <input
+        id={id}
+        type="file"
+        accept="image/*"
+        multiple
+        disabled={busy || items.length >= maxFiles}
+        className="sr-only"
+        onChange={(e) => {
+          void handleSelect(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      {error ? (
+        <p role="alert" className="mt-1.5 text-xs text-red-300">{error}</p>
+      ) : null}
+    </div>
+  );
 }
 
 function FieldControl({ field, value }: { field: FormField; uploadsConfigured?: boolean; value?: unknown }) {
@@ -126,28 +243,8 @@ function FieldControl({ field, value }: { field: FormField; uploadsConfigured?: 
           {field.placeholder ?? '是'}
         </label>
       );
-    case 'files': {
-      const existing = Array.isArray(value) ? value : [];
-      return (
-        <>
-        {existing.length > 0 ? (
-          <p className="mb-2 text-xs text-muted">
-            目前附件：{existing.map((f) => (f as { name?: string }).name ?? '附件').join('、')}
-            （不重新選擇檔案則保留原附件）
-          </p>
-        ) : null}
-        <input
-          id={id}
-          name={fieldKey(field)}
-          type="file"
-          accept="image/*"
-          multiple
-          required={field.required && existing.length === 0}
-          className={cn(inputClass, 'file:mr-3 file:rounded file:border-0 file:bg-neon/15 file:px-3 file:py-1 file:text-neon')}
-        />
-        </>
-      );
-    }
+    case 'files':
+      return <FilesField field={field} value={value} />;
     case 'email':
     case 'date':
     case 'text':
@@ -234,20 +331,21 @@ export function FormDetailPage() {
         } else if (field.type === 'checkbox') {
           answers[key] = data.get(key) !== null;
         } else if (field.type === 'files') {
-          const files = data.getAll(key).filter(
-            (v): v is File => v instanceof File && v.size > 0,
-          );
-          if (files.length === 0 && Array.isArray(existingAnswers[key])) {
-            answers[key] = existingAnswers[key];
-          } else if (files.length > 0) {
-            const uploaded = [];
-            for (const file of files.slice(0, 5)) {
-              if (!file.type.startsWith('image/')) throw new Error(`附件「${file.name}」不是圖片，目前僅支援圖片上傳。`);
-              const dataUrl = await resizeImageToDataUrl(file);
-              uploaded.push({ name: file.name, size: file.size, contentType: 'image/jpeg', dataUrl });
-            }
-            answers[key] = uploaded;
+          const maxFiles = field.maxFiles ?? 5;
+          let items: unknown[] = [];
+          try {
+            const raw = data.get(`${key}__json`);
+            items = typeof raw === 'string' && raw ? (JSON.parse(raw) as unknown[]) : [];
+          } catch {
+            items = Array.isArray(existingAnswers[key]) ? existingAnswers[key] : [];
           }
+          if (items.length > maxFiles) {
+            throw new Error(`「${field.label}」最多只能上傳 ${maxFiles} 張。`);
+          }
+          if (field.required && items.length === 0) {
+            throw new Error(`「${field.label}」為必填，請至少上傳一張圖片。`);
+          }
+          if (items.length > 0) answers[key] = items;
         } else {
           const value = data.get(key);
           if (typeof value === 'string' && value !== '') answers[key] = value;

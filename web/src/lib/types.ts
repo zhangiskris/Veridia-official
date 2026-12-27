@@ -194,6 +194,8 @@ export interface FormField {
   placeholder?: string;
   helpText?: string;
   description?: string;
+  /** files fields only: maximum number of uploaded images. */
+  maxFiles?: number;
   options?: Array<string | FormFieldOption>;
 }
 

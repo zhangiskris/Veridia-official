@@ -34,6 +34,7 @@ const fieldSchema = z.object({
   required: z.boolean().default(false),
   placeholder: z.string().max(300).optional(),
   helpText: z.string().max(500).optional(),
+  maxFiles: z.number().int().min(1).max(10).optional(),
   options: z.array(z.string().min(1).max(200)).max(50).optional(),
 });
 
@@ -87,6 +88,10 @@ function templateFields(template: FormTemplate): FormFieldDef[] {
       required: Boolean(f.required),
       placeholder: typeof f.placeholder === 'string' ? f.placeholder : undefined,
       helpText: typeof f.helpText === 'string' ? f.helpText : undefined,
+      maxFiles:
+        typeof f.maxFiles === 'number' && Number.isInteger(f.maxFiles)
+          ? Math.min(10, Math.max(1, f.maxFiles))
+          : undefined,
       options: Array.isArray(f.options) ? f.options.map(String) : undefined,
     });
   }
@@ -497,8 +502,15 @@ function validateAnswers(
         break;
       }
       case 'files': {
-        const parsed = z.array(fileAnswerSchema).max(10).safeParse(value);
-        if (!parsed.success) return { error: `「${field.label}」附件格式錯誤` };
+        const maxFiles = field.maxFiles ?? 10;
+        const parsed = z.array(fileAnswerSchema).max(maxFiles).safeParse(value);
+        if (!parsed.success) {
+          return {
+            error: Array.isArray(value) && value.length > maxFiles
+              ? `「${field.label}」最多只能上傳 ${maxFiles} 張`
+              : `「${field.label}」附件格式錯誤`,
+          };
+        }
         if (parsed.data.some((f) => f.key && !f.key.startsWith('uploads/'))) {
           return { error: `「${field.label}」附件無效` };
         }

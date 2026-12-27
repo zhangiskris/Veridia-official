@@ -98,6 +98,7 @@ export function FormDesignerTab() {
           required: Boolean(f.required),
           ...(f.placeholder ? { placeholder: f.placeholder } : {}),
           ...(f.helpText ? { helpText: f.helpText } : {}),
+          ...(f.type === 'files' && f.maxFiles ? { maxFiles: f.maxFiles } : {}),
           ...(['select', 'radio', 'checkboxes'].includes(f.type)
             ? { options: (f.options ?? []).map((o) => (typeof o === 'string' ? o : o.value)) }
             : {}),
@@ -253,6 +254,18 @@ export function FormDesignerTab() {
                   <input className={inputClass} placeholder="說明 helpText（選填）"
                     value={field.helpText ?? ''}
                     onChange={(e) => updateField(index, { helpText: e.target.value })} />
+                  {field.type === 'files' ? (
+                    <input className={inputClass} type="number" min={1} max={10}
+                      placeholder="最多上傳張數（預設 5，上限 10）"
+                      value={field.maxFiles ?? ''}
+                      onChange={(e) =>
+                        updateField(index, {
+                          maxFiles: e.target.value
+                            ? Math.min(10, Math.max(1, Number(e.target.value) || 1))
+                            : undefined,
+                        })
+                      } />
+                  ) : null}
                   {['select', 'radio', 'checkboxes'].includes(field.type) ? (
                     <textarea
                       className={cn(inputClass, 'sm:col-span-2')}
@@ -395,6 +408,7 @@ export function SubmissionsTab() {
   const [adminNote, setAdminNote] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [deleting, setDeleting] = useState<FormSubmission | null>(null);
+  const [enlarged, setEnlarged] = useState<string | null>(null);
 
   const list = useQuery({
     queryKey: ['admin', 'submissions', statusFilter],
@@ -504,8 +518,26 @@ export function SubmissionsTab() {
                       {(value as (UploadedFileAnswer & { dataUrl?: string })[]).map((file) =>
                         file.dataUrl ? (
                           <span key={file.name} className="flex flex-col gap-1">
-                            <img src={file.dataUrl} alt={file.name} className="max-h-64 w-auto self-start rounded border border-line object-contain" />
-                            <span className="text-xs text-muted">{file.name}</span>
+                            <button
+                              type="button"
+                              className="self-start"
+                              title="點一下放大／縮小"
+                              onClick={() =>
+                                setEnlarged((prev) =>
+                                  prev === file.dataUrl ? null : (file.dataUrl ?? null),
+                                )
+                              }
+                            >
+                              <img
+                                src={file.dataUrl}
+                                alt={file.name}
+                                className={cn(
+                                  'w-auto max-w-full rounded border border-line object-contain',
+                                  enlarged === file.dataUrl ? 'max-h-none' : 'max-h-64',
+                                )}
+                              />
+                            </button>
+                            <span className="text-xs text-muted">{file.name}（點圖放大）</span>
                           </span>
                         ) : (
                         <button
