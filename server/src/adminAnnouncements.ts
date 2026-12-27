@@ -26,6 +26,7 @@ const createSchema = z.object({
   publishingUnit: z.string().min(1).max(100),
   announcingUnit: z.string().min(1).max(100),
   attachments: z.array(attachmentSchema).max(5).default([]),
+  discordText: z.string().min(1).max(2000).nullable().optional(),
   publishTarget: z.enum(['site', 'discord', 'both']).default('site'),
 });
 

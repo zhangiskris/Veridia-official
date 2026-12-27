@@ -96,6 +96,8 @@ publishingUnit: string;
 announcingUnit: string;
 attachments: AnnouncementAttachment[];
 publishTarget: PublishTarget;
+/** Manually edited Discord preview text; null = auto-generated from fields. */
+discordText: string | null;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -109,6 +111,7 @@ publishingUnit: '',
 announcingUnit: '',
 attachments: [],
 publishTarget: 'both',
+discordText: null,
 };
 
 function draftFrom(item: Announcement): Draft {
@@ -123,6 +126,7 @@ publishingUnit: item.publishingUnit?? '',
 announcingUnit: item.announcingUnit?? '',
 attachments: (item.attachments?? []).map((a) => ({ name: a.name, url: a.url})),
 publishTarget: 'both',
+discordText: item.discordText?? null,
 };
 }
 
@@ -135,7 +139,7 @@ const docNo = documentNo
 : '虛外字第 YYYYMMDD-NN 號';
 const title = draft.isUrgent? '【VDR國家重要公告】': '【VDR國家發展公告】';
 return [
-`__**${title}**__`,
+`# __**${title}**__`,
 '',
 `條約編號：${docNo}`,
 DIVIDER,
@@ -338,6 +342,8 @@ const title = draft.title.trim();
 const content = draft.content.trim();
 if (!title) return setFormError('請輸入公告標題。');
 if (!content) return setFormError('請輸入公告內容。');
+if (draft.discordText!== null && !draft.discordText.trim())
+return setFormError('Discord 預覽不能是空白；要恢復自動產生請按「重設為自動產生」。');
 
 const attachments: AnnouncementAttachment[] = [];
 for (const row of draft.attachments) {
@@ -370,6 +376,7 @@ publisher: draft.publisher.trim(),
 publishingUnit: draft.publishingUnit.trim(),
 announcingUnit: draft.announcingUnit.trim(),
 attachments,
+discordText: draft.discordText,
 };
 if (editing) {
 updateMutation.mutate({ id: editing.id, input});
@@ -380,7 +387,7 @@ createMutation.mutate({...input, publishTarget: draft.publishTarget});
 
 async function copyPreview() {
 try {
-await navigator.clipboard.writeText(discordPreview(draft, editing?.documentNo));
+await navigator.clipboard.writeText(draft.discordText?? discordPreview(draft, editing?.documentNo));
 setCopied(true);
 window.setTimeout(() => setCopied(false), 2000);
 } catch {
@@ -712,11 +719,37 @@ Discord 預覽
 </Button>
 </CardHeader>
 <CardContent className="flex flex-col gap-3">
-<pre className="whitespace-pre-wrap break-words rounded border border-line bg-[#1e1f22] px-4 py-3 font-sans text-sm leading-relaxed text-[#dbdee1]">
-{discordPreview(draft, editing?.documentNo)}
-</pre>
+<textarea
+aria-label="Discord 預覽（可直接編輯）"
+className="min-h-72 w-full resize-y whitespace-pre-wrap break-words rounded border border-line bg-[#1e1f22] px-4 py-3 font-sans text-sm leading-relaxed text-[#dbdee1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/70"
+value={draft.discordText?? discordPreview(draft, editing?.documentNo)}
+onChange={(e) => set('discordText', e.target.value)}
+disabled={submitting}
+maxLength={2000}
+/>
+{draft.discordText!== null? (
+<div className="flex flex-wrap items-center gap-2">
+<Badge variant="secondary">已手動編輯預覽</Badge>
+<p className="text-xs text-muted">
+發布到 Discord 的就是上面這段文字；左邊欄位再改不會自動同步到這裡。
+</p>
+<Button
+variant="outline"
+size="sm"
+onClick={() => set('discordText', null)}
+disabled={submitting}
+>
+<RefreshCw aria-hidden />
+重設為自動產生
+</Button>
+</div>
+): (
+<p className="text-xs text-muted">
+預覽可直接點進去改，改完發布到 Discord 的就是改過的版本。
+</p>
+)}
 {!editing? (
-<p className="text-xs text-muted">文號（虛外字第 YYYYMMDD-N 號）將於發布後自動產生。</p>
+<p className="text-xs text-muted">文號（虛外字第 YYYYMMDD-N 號）將於發布後自動產生，手動編輯時保留這行即可，發布時會自動換成正式文號。</p>
 ): null}
 {previewAttachments.length > 0? (
 <div className="flex flex-col gap-1.5">

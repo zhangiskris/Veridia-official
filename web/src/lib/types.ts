@@ -44,6 +44,7 @@ export interface Announcement {
   edited?: boolean;
   discordSynced?: boolean;
   discordMessageId?: string | null;
+  discordText?: string | null;
   attachments?: AnnouncementAttachment[];
 }
 
@@ -65,6 +66,8 @@ export interface AnnouncementInput {
   publishingUnit: string;
   announcingUnit: string;
   attachments: AnnouncementAttachment[];
+  /** Manually edited Discord preview; null = auto-generated. */
+  discordText?: string | null;
   /** Create only. */
   publishTarget?: PublishTarget;
 }

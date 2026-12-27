@@ -62,6 +62,8 @@ model Announcement {
   discordMessageId String?
   discordChannelId String?
   discordVia       String?
+  // Manually edited Discord preview text; null = auto-generated format.
+  discordText      String?
   attachments      Json     @default("[]")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
