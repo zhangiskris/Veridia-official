@@ -42,6 +42,7 @@ interface FormState {
   discordHandle: string;
   discordId: string;
   nationality: string;
+  residencePermitNo: string;
   entryDate: string;
   exitDate: string;
   status: string;
@@ -53,6 +54,7 @@ const emptyForm = (): FormState => ({
   discordHandle: '',
   discordId: '',
   nationality: '',
+  residencePermitNo: '',
   entryDate: todayTaipei(),
   exitDate: '',
   status: '已入境',
@@ -65,6 +67,7 @@ function formFromRecord(r: TravelerRecord): FormState {
     discordHandle: r.discordHandle ?? '',
     discordId: r.discordId ?? '',
     nationality: r.nationality ?? '',
+    residencePermitNo: r.residencePermitNo ?? '',
     entryDate: r.entryDate ? r.entryDate.slice(0, 10) : todayTaipei(),
     exitDate: r.exitDate ? r.exitDate.slice(0, 10) : '',
     status: r.status,
@@ -99,6 +102,7 @@ function TravelerForm({
           discordHandle: form.discordHandle.trim() || null,
           discordId: form.discordId.trim() || null,
           nationality: form.nationality.trim() || null,
+          residencePermitNo: form.residencePermitNo.trim() || null,
           entryDate: form.entryDate || null,
           exitDate: form.exitDate || null,
           status: form.status,
@@ -147,6 +151,16 @@ function TravelerForm({
             onChange={set('nationality')}
             maxLength={200}
             placeholder="選填"
+          />
+        </Field>
+        <Field label="居留證號" htmlFor="traveler-residence-permit-no">
+          <input
+            id="traveler-residence-permit-no"
+            className={inputClass}
+            value={form.residencePermitNo}
+            onChange={set('residencePermitNo')}
+            maxLength={200}
+            placeholder="選填，自由填寫"
           />
         </Field>
         <Field label="狀態" htmlFor="traveler-status">
@@ -285,7 +299,7 @@ export function TravelersTab() {
     if (filter !== '全部' && r.status !== filter) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    return [r.name, r.discordHandle, r.nationality]
+    return [r.name, r.discordHandle, r.nationality, r.residencePermitNo]
       .filter(Boolean)
       .some((v) => (v as string).toLowerCase().includes(q));
   });
@@ -344,7 +358,7 @@ export function TravelersTab() {
             className={cn(inputClass, 'py-2.5 pl-9')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜尋姓名、Discord 或國籍"
+            placeholder="搜尋姓名、Discord、國籍或居留證號"
             aria-label="搜尋旅客"
           />
         </div>
@@ -383,6 +397,7 @@ export function TravelersTab() {
                     {r.exitDate ? ` · 離境 ${dateLabel(r.exitDate)}` : ''}
                     {r.nationality ? ` · ${r.nationality}` : ''}
                     {r.discordHandle ? ` · Discord：${r.discordHandle}` : ''}
+                    {r.residencePermitNo ? ` · 居留證號：${r.residencePermitNo}` : ''}
                   </p>
                   {r.note ? (
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">

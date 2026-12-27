@@ -29,6 +29,7 @@ const createSchema = z.object({
   discordHandle: optionalText(200),
   discordId: optionalText(64),
   nationality: optionalText(200),
+  residencePermitNo: optionalText(200),
   entryDate: optionalDate,
   exitDate: optionalDate,
   status: z.enum(TRAVELER_STATUSES).default('已入境'),
@@ -82,6 +83,7 @@ export function createAdminTravelersRouter(): Router {
                   { name: { contains: q, mode: 'insensitive' as const } },
                   { discordHandle: { contains: q, mode: 'insensitive' as const } },
                   { nationality: { contains: q, mode: 'insensitive' as const } },
+                  { residencePermitNo: { contains: q, mode: 'insensitive' as const } },
                 ],
               }
             : {}),

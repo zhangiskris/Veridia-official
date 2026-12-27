@@ -208,6 +208,7 @@ model TravelerRecord {
   discordHandle      String?
   discordId          String?
   nationality        String?
+  residencePermitNo  String?
   entryDate          DateTime  @default(now())
   exitDate           DateTime?
   // Status values (validated with Zod at the API layer): 已入境 | 已離境
