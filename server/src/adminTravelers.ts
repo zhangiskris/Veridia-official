@@ -422,8 +422,10 @@ export function createTravelerStatusRouter(): Router {
       const input = parse(lookupSchema, req.body, res);
       if (!input) return;
       const prisma = getPrisma()!;
+      const normalized = normalizePermitNo(input.residencePermitNo);
+      const variants = [normalized, normalized.replace(/^VDR-D/, 'VDR-'), normalized.replace(/^VDR-(?!D)/, 'VDR-D')];
       const record = await prisma.travelerRecord.findFirst({
-        where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
+        where: { residencePermitNo: { in: [...new Set(variants)] } },
         orderBy: { updatedAt: 'desc' },
         select: { name: true, discordHandle: true, discordId: true, residencePermitNo: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, note: true, verifyToken: true,
           boundUser: { select: { discordId: true, discordName: true, username: true, globalName: true, discriminator: true, avatar: true, banner: true, locale: true, verified: true, mfaEnabled: true, premiumType: true, role: true, createdAt: true, lastLoginAt: true, _count: { select: { submissions: true } } } },

@@ -104,13 +104,13 @@ async function scanPermitNumbers(file: File): Promise<{ permits: string[]; total
   const permits = new Set<string>();
   let verifyToken: string | undefined;
   for (const v of values) {
-    const signed = v.match(/VDR1\.(VDR-D[A-Z0-9][A-Z0-9-]*)\.([A-Za-z0-9_-]+)/i);
+    const signed = v.match(/VDR1\.(VDR-[A-Z0-9][A-Z0-9-]*)\.([A-Za-z0-9_-]+)/i);
     if (signed) {
       permits.add(signed[1].toUpperCase());
       verifyToken = signed[2];
       continue;
     }
-    for (const m of v.toUpperCase().matchAll(/VDR-D[A-Z0-9][A-Z0-9-]*/g)) permits.add(m[0]);
+    for (const m of v.toUpperCase().matchAll(/VDR-[A-Z0-9][A-Z0-9-]*/g)) permits.add(m[0]);
   }
   return { permits: [...permits], totalCodes: values.length, verifyToken };
 }
