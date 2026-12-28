@@ -425,16 +425,26 @@ export function createTravelerStatusRouter(): Router {
       const record = await prisma.travelerRecord.findFirst({
         where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
         orderBy: { updatedAt: 'desc' },
-        select: { name: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, verifyToken: true },
+        select: { name: true, discordHandle: true, discordId: true, residencePermitNo: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, note: true, verifyToken: true },
       });
       if (!record) {
         res.json({ found: false });
         return;
       }
+      const verified = Boolean(input.verifyToken && record.verifyToken && input.verifyToken === record.verifyToken);
       res.json({
         found: true,
-        verified: Boolean(input.verifyToken && record.verifyToken && input.verifyToken === record.verifyToken),
+        verified,
         tokenChecked: Boolean(input.verifyToken),
+        ...(verified
+          ? {
+              fullName: record.name,
+              discordHandle: record.discordHandle,
+              discordId: record.discordId,
+              residencePermitNo: record.residencePermitNo,
+              note: record.note,
+            }
+          : {}),
         name: maskName(record.name),
         nationality: record.nationality,
         origin: record.origin,

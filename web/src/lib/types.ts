@@ -350,6 +350,11 @@ export interface TravelerStatusLookup {
   found: boolean;
   verified?: boolean;
   tokenChecked?: boolean;
+  fullName?: string;
+  discordHandle?: string | null;
+  discordId?: string | null;
+  residencePermitNo?: string | null;
+  note?: string | null;
   name?: string;
   nationality?: string | null;
   origin?: string | null;

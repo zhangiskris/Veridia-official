@@ -213,7 +213,7 @@ function PermitLookup() {
         result.found ? (
           <div className="mt-5 rounded-md border border-line bg-white/[0.02] px-4 py-4">
             <p className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold">
-              {result.name}
+              {result.verified && result.fullName ? result.fullName : result.name}
               <StatusBadge status={result.status} />
               {result.verified ? <Badge>防偽驗證通過</Badge> : null}
             </p>
