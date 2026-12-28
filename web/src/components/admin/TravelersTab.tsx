@@ -160,7 +160,7 @@ function TravelerForm({
             onChange={set('discordId')}
             maxLength={64}
             inputMode="numeric"
-            placeholder="選填"
+            placeholder="選填，填了對方登入即自動綁定"
           />
         </Field>
         <Field label="國籍（可多重）" htmlFor="traveler-nationality">
@@ -535,7 +535,7 @@ export function TravelersTab() {
                         已綁定帳號：{r.boundUser.discordName}
                       </>
                     ) : (
-                      '尚未綁定官網帳號'
+                      r.discordId ? `已預綁 Discord ID ${r.discordId}，對方登入官網即自動綁定` : '尚未綁定官網帳號'
                     )}
                   </p>
                   {r.note ? (

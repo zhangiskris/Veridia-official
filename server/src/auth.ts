@@ -277,6 +277,21 @@ export function createAuthRouter(): Router {
           ...profile,
         },
       });
+      // Pre-binding: a traveler record may carry a Discord numeric ID before
+      // that person ever logs in. On first login, bind it automatically.
+      try {
+        const already = await prisma.travelerRecord.findUnique({ where: { boundUserId: user.id } });
+        if (!already) {
+          const pending = await prisma.travelerRecord.findFirst({
+            where: { discordId: user.discordId, boundUserId: null },
+            orderBy: { createdAt: 'asc' },
+          });
+          if (pending) {
+            await prisma.travelerRecord.update({ where: { id: pending.id }, data: { boundUserId: user.id } });
+            await logAudit(prisma, user.discordId, 'traveler.auto_bind', 'TravelerRecord', pending.id);
+          }
+        }
+      } catch { /* auto-bind must never block login */ }
       if (!(await issueSession(res, user))) return fail('session_secret_not_configured');
       await logAudit(prisma, user.discordId, 'auth.login.oauth', 'User', user.id);
       res.redirect(`${webOrigin()}${returnTo ?? '/admin'}`);
