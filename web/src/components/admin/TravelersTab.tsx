@@ -42,6 +42,7 @@ interface FormState {
   discordHandle: string;
   discordId: string;
   nationality: string;
+  origin: string;
   residencePermitNo: string;
   entryDate: string;
   exitDate: string;
@@ -54,6 +55,7 @@ const emptyForm = (): FormState => ({
   discordHandle: '',
   discordId: '',
   nationality: '',
+  origin: '',
   residencePermitNo: '',
   entryDate: todayTaipei(),
   exitDate: '',
@@ -72,6 +74,7 @@ function formFromRecord(r: TravelerRecord): FormState {
     discordHandle: r.discordHandle ?? '',
     discordId: r.discordId ?? '',
     nationality: r.nationality ?? '',
+    origin: r.origin ?? '',
     residencePermitNo: permitSuffix(r.residencePermitNo),
     entryDate: r.entryDate ? r.entryDate.slice(0, 10) : todayTaipei(),
     exitDate: r.exitDate ? r.exitDate.slice(0, 10) : '',
@@ -109,6 +112,7 @@ function TravelerForm({
           discordHandle: form.discordHandle.trim() || null,
           discordId: form.discordId.trim() || null,
           nationality: form.nationality.trim() || null,
+          origin: form.origin.trim() || null,
           residencePermitNo: (() => {
             const suffix = form.residencePermitNo.trim().toUpperCase().replace(/^VDR-/, '');
             if (!suffix) return null;
@@ -158,14 +162,24 @@ function TravelerForm({
             placeholder="選填"
           />
         </Field>
-        <Field label="國籍 / 來自國家" htmlFor="traveler-nationality">
+        <Field label="國籍（可多重）" htmlFor="traveler-nationality">
           <input
             id="traveler-nationality"
             className={inputClass}
             value={form.nationality}
             onChange={set('nationality')}
+            maxLength={500}
+            placeholder="選填，多重國籍用、分隔"
+          />
+        </Field>
+        <Field label="出發地 / 來自國家" htmlFor="traveler-origin">
+          <input
+            id="traveler-origin"
+            className={inputClass}
+            value={form.origin}
+            onChange={set('origin')}
             maxLength={200}
-            placeholder="選填"
+            placeholder="選填，這次從哪裡來"
           />
         </Field>
         <Field label="居留證號" htmlFor="traveler-residence-permit-no">
@@ -352,7 +366,7 @@ export function TravelersTab() {
     if (filter !== '全部' && r.status !== filter) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
-    return [r.name, r.discordHandle, r.nationality, r.residencePermitNo]
+    return [r.name, r.discordHandle, r.nationality, r.origin, r.residencePermitNo]
       .filter(Boolean)
       .some((v) => (v as string).toLowerCase().includes(q));
   });
@@ -448,7 +462,7 @@ export function TravelersTab() {
                   <p className="mt-1.5 break-words text-sm leading-relaxed text-muted">
                     入境 {dateLabel(r.entryDate)}
                     {r.exitDate ? ` · 離境 ${dateLabel(r.exitDate)}` : ''}
-                    {r.nationality ? ` · ${r.nationality}` : ''}
+                    {r.nationality ? ` · 國籍：${r.nationality}` : ''}{r.origin ? ` · 出發地：${r.origin}` : ''}
                     {r.discordHandle ? ` · Discord：${r.discordHandle}` : ''}
                     {r.residencePermitNo ? ` · 居留證號：${r.residencePermitNo}` : ''}
                   </p>

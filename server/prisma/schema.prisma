@@ -220,6 +220,7 @@ model TravelerRecord {
   discordHandle      String?
   discordId          String?
   nationality        String?
+  origin             String?
   residencePermitNo  String?
   entryDate          DateTime  @default(now())
   exitDate           DateTime?

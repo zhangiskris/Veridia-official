@@ -324,6 +324,7 @@ export interface TravelerRecord {
   discordHandle?: string | null;
   discordId?: string | null;
   nationality?: string | null;
+  origin?: string | null;
   residencePermitNo?: string | null;
   entryDate: string;
   exitDate?: string | null;
@@ -349,6 +350,7 @@ export interface TravelerStatusLookup {
   found: boolean;
   name?: string;
   nationality?: string | null;
+  origin?: string | null;
   status?: string;
   entryDate?: string;
   exitDate?: string | null;
@@ -360,6 +362,7 @@ export interface MyTravelerStatus {
     name: string;
     residencePermitNo?: string | null;
     nationality?: string | null;
+    origin?: string | null;
     status: string;
     entryDate: string;
     exitDate?: string | null;

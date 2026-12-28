@@ -87,7 +87,7 @@ function PermitLookup() {
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
               入境日期：{dateLabel(result.entryDate)}
               {result.exitDate ? ` · 離境日期：${dateLabel(result.exitDate)}` : ''}
-              {result.nationality ? ` · 國籍 / 來自國家：${result.nationality}` : ''}
+              {result.nationality ? ` · 國籍：${result.nationality}` : ''}{result.origin ? ` · 出發地：${result.origin}` : ''}
             </p>
           </div>
         ) : (
@@ -155,8 +155,9 @@ function MyStatus() {
               ? ` · 離境日期：${dateLabel(mine.data.record.exitDate)}`
               : ''}
             {mine.data.record.nationality
-              ? ` · 國籍 / 來自國家：${mine.data.record.nationality}`
+              ? ` · 國籍：${mine.data.record.nationality}`
               : ''}
+            {mine.data.record.origin ? ` · 出發地：${mine.data.record.origin}` : ''}
           </p>
         </div>
       ) : (

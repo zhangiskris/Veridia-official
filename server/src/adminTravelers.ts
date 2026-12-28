@@ -28,7 +28,8 @@ const createSchema = z.object({
   name: z.string().trim().min(1, '姓名必填').max(200),
   discordHandle: optionalText(200),
   discordId: optionalText(64),
-  nationality: optionalText(200),
+  nationality: optionalText(500),
+  origin: optionalText(200),
   residencePermitNo: optionalText(200),
   entryDate: optionalDate,
   exitDate: optionalDate,
@@ -116,6 +117,7 @@ export function createAdminTravelersRouter(): Router {
                   { name: { contains: q, mode: 'insensitive' as const } },
                   { discordHandle: { contains: q, mode: 'insensitive' as const } },
                   { nationality: { contains: q, mode: 'insensitive' as const } },
+                  { origin: { contains: q, mode: 'insensitive' as const } },
                   { residencePermitNo: { contains: q, mode: 'insensitive' as const } },
                 ],
               }
@@ -391,7 +393,7 @@ export function createTravelerStatusRouter(): Router {
       const record = await prisma.travelerRecord.findFirst({
         where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
         orderBy: { updatedAt: 'desc' },
-        select: { name: true, nationality: true, status: true, entryDate: true, exitDate: true },
+        select: { name: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true },
       });
       if (!record) {
         res.json({ found: false });
@@ -401,6 +403,7 @@ export function createTravelerStatusRouter(): Router {
         found: true,
         name: maskName(record.name),
         nationality: record.nationality,
+        origin: record.origin,
         status: record.status,
         entryDate: record.entryDate,
         exitDate: record.exitDate,
@@ -419,6 +422,7 @@ export function createTravelerStatusRouter(): Router {
           name: true,
           residencePermitNo: true,
           nationality: true,
+          origin: true,
           status: true,
           entryDate: true,
           exitDate: true,
