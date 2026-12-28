@@ -65,7 +65,8 @@ const emptyForm = (): FormState => ({
 
 function permitSuffix(full?: string | null): string {
   if (!full) return '';
-  return full.toUpperCase().startsWith('VDR-') ? full.slice(4) : full;
+  const u = full.toUpperCase();
+  return u.startsWith('VDR-D') ? full.slice(5) : u.startsWith('VDR-') ? full.slice(4) : full;
 }
 
 function formFromRecord(r: TravelerRecord): FormState {
@@ -114,13 +115,13 @@ function TravelerForm({
           nationality: form.nationality.trim() || null,
           origin: form.origin.trim() || null,
           residencePermitNo: (() => {
-            const suffix = form.residencePermitNo.trim().toUpperCase().replace(/^VDR-/, '');
+            const suffix = form.residencePermitNo.trim().toUpperCase().replace(/^VDR-D?/, '');
             if (!suffix) return null;
             // Legacy number left untouched: keep it exactly as stored.
-            if (originalPermitNo && form.residencePermitNo.trim() === originalPermitNo) {
+            if (originalPermitNo && permitSuffix(originalPermitNo).toUpperCase() === suffix) {
               return originalPermitNo;
             }
-            return `VDR-${suffix}`;
+            return `VDR-D${suffix}`;
           })(),
           entryDate: form.entryDate || null,
           exitDate: form.exitDate || null,
@@ -185,7 +186,7 @@ function TravelerForm({
         <Field label="居留證號" htmlFor="traveler-residence-permit-no">
           <div className="flex items-stretch">
             <span className="flex items-center rounded-l-md border border-r-0 border-line bg-white/[0.04] px-3 font-mono text-sm text-muted">
-              VDR-
+              VDR-D
             </span>
             <input
               id="traveler-residence-permit-no"
@@ -194,14 +195,14 @@ function TravelerForm({
               onChange={(e) =>
                 setForm((f) => ({
                   ...f,
-                  residencePermitNo: e.target.value.toUpperCase().replace(/^VDR-/, ''),
+                  residencePermitNo: e.target.value.toUpperCase().replace(/^VDR-D?/, ''),
                 }))
               }
               maxLength={200}
               placeholder="20260001（選填）"
             />
           </div>
-          <p className="mt-1.5 text-xs text-muted">完整證號例如 VDR-20260001，只需填後面部分。</p>
+          <p className="mt-1.5 text-xs text-muted">完整證號例如 VDR-D20260001，只需填後面部分。</p>
         </Field>
         <Field label="狀態" htmlFor="traveler-status">
           <select

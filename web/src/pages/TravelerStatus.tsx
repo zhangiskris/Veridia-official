@@ -46,25 +46,25 @@ function PermitLookup() {
         以居留證號查詢
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        輸入居留證號即可查詢入境狀態（VDR- 前綴可省略）。為保護隱私，姓名僅顯示首字。
+        輸入居留證號即可查詢入境狀態（VDR-D 前綴可省略）。為保護隱私，姓名僅顯示首字。
       </p>
       <form
         className="mt-5 flex flex-col gap-3 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (permitNo.trim()) lookup.mutate(`VDR-${permitNo.trim()}`);
+          if (permitNo.trim()) lookup.mutate(`VDR-D${permitNo.trim()}`);
         }}
       >
         <div className="flex flex-1 items-stretch">
           <span className="flex items-center rounded-l-md border border-r-0 border-line bg-white/[0.04] px-3 font-mono text-sm text-muted">
-            VDR-
+            VDR-D
           </span>
           <input
             className={cn(inputClass, 'rounded-l-none')}
             value={permitNo}
-            onChange={(e) => setPermitNo(e.target.value.toUpperCase().replace(/^VDR-/, ''))}
+            onChange={(e) => setPermitNo(e.target.value.toUpperCase().replace(/^VDR-D?/, ''))}
             placeholder="20260001"
-            aria-label="居留證號（VDR- 後面部分）"
+            aria-label="居留證號（VDR-D 後面部分）"
             maxLength={200}
             autoComplete="off"
           />

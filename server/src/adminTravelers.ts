@@ -68,13 +68,13 @@ const WITH_BOUND_USER = { boundUser: { select: BOUND_USER_SELECT } } as const;
 
 const bindSchema = z.object({ userId: z.string().trim().min(1).max(200) });
 
-/** Residence permit numbers use a fixed VDR- prefix (stored uppercase). */
+/** Residence permit numbers use a fixed VDR-D prefix (stored uppercase). Legacy VDR- numbers still resolve in public lookup. */
 export function normalizePermitNo(raw: string): string {
   const v = raw.trim().toUpperCase().replace(/\s+/g, '');
-  return v.startsWith('VDR-') ? v : `VDR-${v.replace(/^VDR-?/, '')}`;
+  return v.startsWith('VDR-') ? v : `VDR-D${v}`;
 }
 function isValidPermitNo(v: string): boolean {
-  return /^VDR-[A-Z0-9][A-Z0-9-]*$/.test(v);
+  return /^VDR-D[A-Z0-9][A-Z0-9-]*$/.test(v);
 }
 /** Returns an error message, or null when the permit number may be saved.
  *  `unchanged` exempts legacy numbers that predate the VDR- format. */
@@ -86,7 +86,7 @@ async function permitError(
 ): Promise<string | null> {
   if (!permitNo) return null;
   if (!unchanged && !isValidPermitNo(permitNo)) {
-    return '居留證號格式需為 VDR- 開頭，例如 VDR-20260001';
+    return '居留證號格式需為 VDR-D 開頭，例如 VDR-D20260001';
   }
   const dup = await prisma!.travelerRecord.findFirst({
     where: { residencePermitNo: permitNo, ...(selfId ? { id: { not: selfId } } : {}) },
@@ -198,8 +198,8 @@ export function createAdminTravelersRouter(): Router {
       if (!input) return;
       const prisma = getPrisma()!;
       if (input.residencePermitNo) {
-        if (!input.residencePermitNo.trim().toUpperCase().startsWith('VDR-')) {
-          res.status(400).json({ error: '居留證號格式需為 VDR- 開頭，例如 VDR-20260001' });
+        if (!input.residencePermitNo.trim().toUpperCase().startsWith('VDR-D')) {
+          res.status(400).json({ error: '居留證號格式需為 VDR-D 開頭，例如 VDR-D20260001' });
           return;
         }
         input.residencePermitNo = normalizePermitNo(input.residencePermitNo);
@@ -286,8 +286,8 @@ export function createAdminTravelersRouter(): Router {
       }
       if (input.residencePermitNo !== undefined && input.residencePermitNo) {
         const unchanged = input.residencePermitNo === existing.residencePermitNo;
-        if (!unchanged && !input.residencePermitNo.trim().toUpperCase().startsWith('VDR-')) {
-          res.status(400).json({ error: '居留證號格式需為 VDR- 開頭，例如 VDR-20260001' });
+        if (!unchanged && !input.residencePermitNo.trim().toUpperCase().startsWith('VDR-D')) {
+          res.status(400).json({ error: '居留證號格式需為 VDR-D 開頭，例如 VDR-D20260001' });
           return;
         }
         if (!unchanged) input.residencePermitNo = normalizePermitNo(input.residencePermitNo);
