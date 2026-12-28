@@ -264,7 +264,13 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
   const qrRef = useRef<HTMLCanvasElement>(null);
   const barRef = useRef<HTMLCanvasElement>(null);
   const permit = record.residencePermitNo ?? '';
+  const [qrContent, setQrContent] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
   useEffect(() => {
+    adminTravelersApi.barcodeToken(record.id).then((d) => setQrContent(d.qrContent)).catch(() => setQrContent(permit));
+  }, [record.id, permit]);
+  useEffect(() => {
+    if (!qrContent) return;
     let alive = true;
     (async () => {
       const [{ default: QRCode }, { default: JsBarcode }] = await Promise.all([
@@ -273,14 +279,14 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
       ]);
       if (!alive) return;
       if (qrRef.current) {
-        await QRCode.toCanvas(qrRef.current, permit, { width: 480, margin: 2, errorCorrectionLevel: 'Q', color: { dark: '#000000ff', light: '#00000000' } });
+        await QRCode.toCanvas(qrRef.current, qrContent, { width: 480, margin: 2, errorCorrectionLevel: 'Q', color: { dark: '#000000ff', light: '#00000000' } });
       }
       if (barRef.current) {
         JsBarcode(barRef.current, permit, { format: 'CODE128', width: 3, height: 140, fontSize: 36, margin: 16, displayValue: true, background: 'transparent', lineColor: '#000000' });
       }
     })().catch(() => undefined);
     return () => { alive = false; };
-  }, [permit]);
+  }, [permit, qrContent]);
   const download = (canvas: HTMLCanvasElement | null, suffix: string) => {
     if (!canvas) return;
     const a = document.createElement('a');
@@ -291,7 +297,7 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
   return (
     <Modal title={`專屬條碼：${record.name}`} onClose={onClose}>
       <p className="text-sm leading-relaxed text-muted">
-        居留證號 <span className="font-mono text-ink">{permit}</span>。兩種條碼內容都是證號本身，
+        居留證號 <span className="font-mono text-ink">{permit}</span>。長條 Code 128 是證號本身，QR 內含防偽 Token，
         下載的是去背透明 PNG，貼到居留證上，前台「入境狀態查詢」上傳圖片即可自動辨識。
       </p>
       <div className="mt-5 flex flex-col items-center gap-6">
@@ -299,6 +305,23 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
           <canvas ref={qrRef} className="h-44 w-44 rounded bg-white p-1" aria-label="QR Code" />
           <Button variant="outline" size="sm" onClick={() => download(qrRef.current, 'qr')}>
             <Download className="size-4" aria-hidden /> 下載 QR Code PNG
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={rotating}
+            onClick={async () => {
+              if (!window.confirm('換發防偽 Token 後，舊 QR Code 立刻失效，確定要換嗎？')) return;
+              setRotating(true);
+              try {
+                const d = await adminTravelersApi.rotateBarcodeToken(record.id);
+                setQrContent(d.qrContent);
+              } finally {
+                setRotating(false);
+              }
+            }}
+          >
+            換發防偽 Token（舊證失效）
           </Button>
         </div>
         <div className="flex w-full flex-col items-center gap-2">

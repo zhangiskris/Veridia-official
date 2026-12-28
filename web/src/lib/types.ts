@@ -348,6 +348,8 @@ export interface MembersResponse {
 
 export interface TravelerStatusLookup {
   found: boolean;
+  verified?: boolean;
+  tokenChecked?: boolean;
   name?: string;
   nationality?: string | null;
   origin?: string | null;

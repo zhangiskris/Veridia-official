@@ -616,6 +616,15 @@ export const adminTravelersApi = {
       `/api/admin/travelers/from-submission/${encodeURIComponent(submissionId)}`,
       jsonInit('POST', {}),
     ),
+  barcodeToken: (id: string) =>
+    adminFetch<{ residencePermitNo: string; qrContent: string }>(
+      `/api/admin/travelers/${encodeURIComponent(id)}/barcode-token`,
+    ),
+  rotateBarcodeToken: (id: string) =>
+    adminFetch<{ residencePermitNo: string; qrContent: string }>(
+      `/api/admin/travelers/${encodeURIComponent(id)}/barcode-token/rotate`,
+      jsonInit('POST', {}),
+    ),
   bindableUsers: async (): Promise<BindableUser[]> =>
     asList<BindableUser>(await adminFetch('/api/admin/travelers/bindable-users')),
   bind: (id: string, userId: string) =>
@@ -631,10 +640,10 @@ export const adminTravelersApi = {
 
 /** 前端入境狀態查詢：證號精確查詢（遮罩）/ 登入帳號綁定查詢。 */
 export const travelerStatusApi = {
-  lookup: (residencePermitNo: string) =>
+  lookup: (residencePermitNo: string, verifyToken?: string) =>
     adminFetch<TravelerStatusLookup>(
       '/api/traveler-status',
-      jsonInit('POST', { residencePermitNo }),
+      jsonInit('POST', { residencePermitNo, ...(verifyToken ? { verifyToken } : {}) }),
     ),
   mine: () => adminFetch<MyTravelerStatus>('/api/my-traveler-status'),
 };

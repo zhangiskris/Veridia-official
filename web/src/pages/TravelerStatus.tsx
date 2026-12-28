@@ -35,7 +35,7 @@ function StatusBadge({ status }: { status?: string }) {
 /** Scan every QR / barcode in an uploaded image and pull out VDR permit
  *  numbers, ignoring any unrelated codes pasted onto the card. Runs fully
  *  in the browser; the image never leaves the device. */
-async function scanPermitNumbers(file: File): Promise<{ permits: string[]; totalCodes: number }> {
+async function scanPermitNumbers(file: File): Promise<{ permits: string[]; totalCodes: number; verifyToken?: string }> {
   const values: string[] = [];
   const bitmap = await createImageBitmap(file).catch(() => null);
   const Detector = (window as unknown as { BarcodeDetector?: new (o?: object) => { detect: (src: ImageBitmap) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
@@ -90,32 +90,43 @@ async function scanPermitNumbers(file: File): Promise<{ permits: string[]; total
     }
   }
   const permits = new Set<string>();
+  let verifyToken: string | undefined;
   for (const v of values) {
+    const signed = v.match(/VDR1\.(VDR-D[A-Z0-9][A-Z0-9-]*)\.([A-Za-z0-9_-]+)/i);
+    if (signed) {
+      permits.add(signed[1].toUpperCase());
+      verifyToken = signed[2];
+      continue;
+    }
     for (const m of v.toUpperCase().matchAll(/VDR-D[A-Z0-9][A-Z0-9-]*/g)) permits.add(m[0]);
   }
-  return { permits: [...permits], totalCodes: values.length };
+  return { permits: [...permits], totalCodes: values.length, verifyToken };
 }
 
 function PermitLookup() {
   const [permitNo, setPermitNo] = useState('');
   const [result, setResult] = useState<TravelerStatusLookup | null>(null);
   const lookup = useMutation({
-    mutationFn: travelerStatusApi.lookup,
+    mutationFn: (permit: string) => travelerStatusApi.lookup(permit),
     onSuccess: (data) => setResult(data),
   });
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const scan = useMutation({
     mutationFn: async (file: File) => {
-      const { permits, totalCodes } = await scanPermitNumbers(file);
+      const { permits, totalCodes, verifyToken } = await scanPermitNumbers(file);
       if (permits.length === 0) {
         return { found: false as const, note: totalCodes > 0
           ? `圖片裡掃到 ${totalCodes} 個條碼，但都不是虛境居留證的格式，已自動忽略。`
           : '圖片裡沒有掃到任何 QR Code 或條碼，請確認圖片清晰完整。' };
       }
       for (const permit of permits) {
-        const data = await travelerStatusApi.lookup(permit);
-        if (data.found) return { found: true as const, data, note: `掃到 ${totalCodes} 個條碼，已自動辨識出居留證號 ${permit}。` };
+        const data = await travelerStatusApi.lookup(permit, verifyToken);
+        if (data.found) return { found: true as const, data, note: data.verified
+          ? `掃到 ${totalCodes} 個條碼，居留證號 ${permit} 防偽驗證通過。`
+          : data.tokenChecked
+            ? `掃到 ${totalCodes} 個條碼，居留證號 ${permit} 存在，但防偽 Token 不符，請注意可能是偽造或已換發的舊證。`
+            : `掃到 ${totalCodes} 個條碼，已自動辨識出居留證號 ${permit}（未含防偽 QR，僅供查詢）。` };
       }
       return { found: false as const, note: `辨識出證號 ${permits.join('、')}，但查無資料，請確認是否為正式核發的居留證。` };
     },
@@ -204,6 +215,7 @@ function PermitLookup() {
             <p className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold">
               {result.name}
               <StatusBadge status={result.status} />
+              {result.verified ? <Badge>防偽驗證通過</Badge> : null}
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
               入境日期：{dateLabel(result.entryDate)}

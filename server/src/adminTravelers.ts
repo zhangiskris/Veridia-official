@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { getPrisma } from './db';
@@ -126,7 +127,7 @@ export function createAdminTravelersRouter(): Router {
         orderBy: [{ status: 'asc' }, { entryDate: 'desc' }, { createdAt: 'desc' }],
         include: WITH_BOUND_USER,
       });
-      res.json(items);
+      res.json(items.map(({ verifyToken: _omit, ...rest }) => rest));
     }),
   );
 
@@ -143,6 +144,36 @@ export function createAdminTravelersRouter(): Router {
         },
       });
       res.json(users);
+    }),
+  );
+
+  /** QR anti-counterfeit token: created lazily, rotatable to revoke old cards. */
+  router.get(
+    '/:id/barcode-token',
+    wrap(async (req, res) => {
+      const prisma = getPrisma()!;
+      const record = await prisma.travelerRecord.findUnique({ where: { id: req.params.id } });
+      if (!record) { res.status(404).json({ error: '查無此旅客' }); return; }
+      if (!record.residencePermitNo) { res.status(400).json({ error: '此旅客尚未填居留證號' }); return; }
+      const token = record.verifyToken ?? randomBytes(12).toString('base64url');
+      if (!record.verifyToken) {
+        await prisma.travelerRecord.update({ where: { id: record.id }, data: { verifyToken: token } });
+      }
+      res.json({ residencePermitNo: record.residencePermitNo, qrContent: `VDR1.${record.residencePermitNo}.${token}` });
+    }),
+  );
+
+  router.post(
+    '/:id/barcode-token/rotate',
+    wrap(async (req, res) => {
+      const prisma = getPrisma()!;
+      const record = await prisma.travelerRecord.findUnique({ where: { id: req.params.id } });
+      if (!record) { res.status(404).json({ error: '查無此旅客' }); return; }
+      if (!record.residencePermitNo) { res.status(400).json({ error: '此旅客尚未填居留證號' }); return; }
+      const token = randomBytes(12).toString('base64url');
+      await prisma.travelerRecord.update({ where: { id: record.id }, data: { verifyToken: token } });
+      await logAudit(prisma, req.user!.discordId, 'traveler.barcode_token_rotate', 'TravelerRecord', record.id);
+      res.json({ residencePermitNo: record.residencePermitNo, qrContent: `VDR1.${record.residencePermitNo}.${token}` });
     }),
   );
 
@@ -375,6 +406,7 @@ function lookupRateLimited(req: Request): boolean {
 
 const lookupSchema = z.object({
   residencePermitNo: z.string().trim().min(1, '請輸入居留證號').max(200),
+  verifyToken: z.string().trim().max(200).optional(),
 });
 
 export function createTravelerStatusRouter(): Router {
@@ -393,7 +425,7 @@ export function createTravelerStatusRouter(): Router {
       const record = await prisma.travelerRecord.findFirst({
         where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
         orderBy: { updatedAt: 'desc' },
-        select: { name: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true },
+        select: { name: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, verifyToken: true },
       });
       if (!record) {
         res.json({ found: false });
@@ -401,6 +433,8 @@ export function createTravelerStatusRouter(): Router {
       }
       res.json({
         found: true,
+        verified: Boolean(input.verifyToken && record.verifyToken && input.verifyToken === record.verifyToken),
+        tokenChecked: Boolean(input.verifyToken),
         name: maskName(record.name),
         nationality: record.nationality,
         origin: record.origin,
