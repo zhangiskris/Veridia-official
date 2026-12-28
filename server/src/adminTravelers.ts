@@ -425,7 +425,9 @@ export function createTravelerStatusRouter(): Router {
       const record = await prisma.travelerRecord.findFirst({
         where: { residencePermitNo: normalizePermitNo(input.residencePermitNo) },
         orderBy: { updatedAt: 'desc' },
-        select: { name: true, discordHandle: true, discordId: true, residencePermitNo: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, note: true, verifyToken: true },
+        select: { name: true, discordHandle: true, discordId: true, residencePermitNo: true, nationality: true, origin: true, status: true, entryDate: true, exitDate: true, note: true, verifyToken: true,
+          boundUser: { select: { discordId: true, discordName: true, username: true, globalName: true, discriminator: true, avatar: true, banner: true, locale: true, verified: true, mfaEnabled: true, premiumType: true, role: true, createdAt: true, lastLoginAt: true, _count: { select: { submissions: true } } } },
+        },
       });
       if (!record) {
         res.json({ found: false });
@@ -443,6 +445,7 @@ export function createTravelerStatusRouter(): Router {
               discordId: record.discordId,
               residencePermitNo: record.residencePermitNo,
               note: record.note,
+              boundUser: record.boundUser,
             }
           : {}),
         name: maskName(record.name),

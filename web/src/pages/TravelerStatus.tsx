@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ImageUp, Loader2, LogIn, Search, Stamp } from 'lucide-react';
-import { discordLoginUrl, errorMessage, travelerStatusApi, useMe } from '../lib/api';
+import { avatarUrl, discordLoginUrl, errorMessage, travelerStatusApi, useMe } from '../lib/api';
 import type { TravelerStatusLookup } from '../lib/types';
 import { PageHeading } from '../components/States';
 import { Badge } from '../components/ui/badge';
@@ -23,6 +23,18 @@ function dateLabel(iso?: string | null): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date(iso));
+}
+
+function fmtDateTime(v?: string | null) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-TW', { hour12: false });
+}
+function accountCreated(discordId: string) {
+  try {
+    const ms = Number((BigInt(discordId) >> 22n) + 1420070400000n);
+    return fmtDateTime(new Date(ms).toISOString());
+  } catch { return '—'; }
 }
 
 function StatusBadge({ status }: { status?: string }) {
@@ -211,17 +223,51 @@ function PermitLookup() {
         <p className="mt-4 text-sm text-red-300">{errorMessage(lookup.error)}</p>
       ) : result ? (
         result.found ? (
-          <div className="mt-5 rounded-md border border-line bg-white/[0.02] px-4 py-4">
+          <div className="mt-5 overflow-hidden rounded-md border border-line bg-white/[0.02]">
+            {result.verified && result.boundUser?.banner ? (
+              <img src={`https://cdn.discordapp.com/banners/${result.boundUser.discordId}/${result.boundUser.banner}.png?size=600`} alt="" className="h-24 w-full object-cover" />
+            ) : null}
+            <div className="px-4 py-4">
+            <div className="flex flex-col gap-4 sm:flex-row">
+              {result.verified && result.boundUser && avatarUrl(result.boundUser) ? (
+                <img src={avatarUrl(result.boundUser) as string} alt="" className="size-16 shrink-0 rounded-full object-cover" />
+              ) : null}
+              <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold">
-              {result.verified && result.fullName ? result.fullName : result.name}
+              {result.verified && result.boundUser ? (result.boundUser.globalName || result.boundUser.discordName) : result.verified && result.fullName ? result.fullName : result.name}
               <StatusBadge status={result.status} />
               {result.verified ? <Badge>防偽驗證通過</Badge> : null}
+              {result.verified && result.boundUser?.role ? <Badge variant="secondary">{result.boundUser.role}</Badge> : null}
+              {result.verified && result.boundUser?.verified ? <Badge variant="secondary">email 已驗證</Badge> : null}
+              {result.verified && result.boundUser?.mfaEnabled ? <Badge variant="secondary">2FA</Badge> : null}
             </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            {result.verified && result.boundUser ? (
+              <>
+                <p className="mt-1 break-all text-sm text-muted">
+                  @{result.boundUser.username ?? '（下次登入補齊）'}{result.boundUser.discriminator && result.boundUser.discriminator !== '0' ? `#${result.boundUser.discriminator}` : ''} · ID {result.boundUser.discordId}
+                </p>
+                <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                  <div>Discord 帳號建立：{accountCreated(result.boundUser.discordId)}</div>
+                  <div>首次登入官網：{fmtDateTime(result.boundUser.createdAt)}</div>
+                  <div>最後登入：{fmtDateTime(result.boundUser.lastLoginAt)}</div>
+                  <div>語言：{result.boundUser.locale ?? '—'} · {result.boundUser.banner ? '有個人橫幅' : 'Nitro 狀態未提供'}</div>
+                  <div>申請表單：{result.boundUser._count?.submissions ?? 0} 筆</div>
+                  <div>旅客綁定：{result.fullName}（{result.residencePermitNo ?? '無證號'}，{result.status}）</div>
+                </dl>
+              </>
+            ) : null}
+            {result.verified && !result.boundUser ? (
+              <p className="mt-1.5 text-sm text-muted">尚未綁定 Discord 帳號{result.discordId ? `（已預綁 ID ${result.discordId}）` : ''}</p>
+            ) : null}
+            <p className="mt-2 text-sm leading-relaxed text-muted">
               入境日期：{dateLabel(result.entryDate)}
               {result.exitDate ? ` · 離境日期：${dateLabel(result.exitDate)}` : ''}
               {result.nationality ? ` · 國籍：${result.nationality}` : ''}{result.origin ? ` · 出發地：${result.origin}` : ''}
             </p>
+            {result.verified && result.note ? <p className="mt-1 whitespace-pre-wrap text-sm text-muted">備註：{result.note}</p> : null}
+              </div>
+            </div>
+            </div>
           </div>
         ) : (
           <p className="mt-5 rounded-md border border-line bg-white/[0.02] px-4 py-4 text-sm text-muted">

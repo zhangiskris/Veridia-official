@@ -294,6 +294,12 @@ export interface DiscordMemberRow {
   discordId: string;
   displayName: string;
   note?: string | null;
+  boundUser?: {
+    discordId: string; discordName: string; username?: string | null; globalName?: string | null;
+    discriminator?: string | null; avatar?: string | null; banner?: string | null; locale?: string | null;
+    verified?: boolean | null; mfaEnabled?: boolean | null; premiumType?: number | null; role?: string;
+    createdAt?: string; lastLoginAt?: string | null; _count?: { submissions: number };
+  } | null;
   roleIds: string[];
 }
 
@@ -355,6 +361,12 @@ export interface TravelerStatusLookup {
   discordId?: string | null;
   residencePermitNo?: string | null;
   note?: string | null;
+  boundUser?: {
+    discordId: string; discordName: string; username?: string | null; globalName?: string | null;
+    discriminator?: string | null; avatar?: string | null; banner?: string | null; locale?: string | null;
+    verified?: boolean | null; mfaEnabled?: boolean | null; premiumType?: number | null; role?: string;
+    createdAt?: string; lastLoginAt?: string | null; _count?: { submissions: number };
+  } | null;
   name?: string;
   nationality?: string | null;
   origin?: string | null;
