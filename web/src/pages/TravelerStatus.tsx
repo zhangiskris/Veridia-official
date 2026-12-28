@@ -132,6 +132,10 @@ function PermitLookup() {
           ? `圖片裡掃到 ${totalCodes} 個條碼，但都不是虛境居留證的格式，已自動忽略。`
           : '圖片裡沒有掃到任何 QR Code 或條碼，請確認圖片清晰完整。' };
       }
+      const suffixes = new Set(permits.map((x) => x.replace(/^VDR-D?/, '')));
+      if (suffixes.size > 1) {
+        return { found: false as const, note: `圖片裡有兩個不同證號的條碼（${permits.join('、')}），證件條碼不一致，請確認是否貼錯，無法驗證。` };
+      }
       for (const permit of permits) {
         const data = await travelerStatusApi.lookup(permit, verifyToken);
         if (data.found) return { found: true as const, data, note: data.verified
