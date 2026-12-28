@@ -280,9 +280,13 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
       if (!alive) return;
       if (qrRef.current) {
         await QRCode.toCanvas(qrRef.current, qrContent, { width: 480, margin: 2, errorCorrectionLevel: 'Q', color: { dark: '#000000ff', light: '#00000000' } });
+        qrRef.current.style.width = '176px';
+        qrRef.current.style.height = '176px';
       }
       if (barRef.current) {
         JsBarcode(barRef.current, permit, { format: 'CODE128', width: 3, height: 140, fontSize: 36, margin: 16, displayValue: true, background: 'transparent', lineColor: '#000000' });
+        barRef.current.style.maxWidth = '100%';
+        barRef.current.style.height = 'auto';
       }
     })().catch(() => undefined);
     return () => { alive = false; };
