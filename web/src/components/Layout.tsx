@@ -42,6 +42,8 @@ export function Layout() {
   });
   const user = me.data?.user;
   const av = user ? avatarUrl(user) : null;
+  const canAdmin = Boolean(user && ((me.data?.permissions.length ?? 0) > 0 || user.role === 'admin'));
+  const onAdmin = location.pathname.startsWith('/admin');
 
   return (
     <div className="flex min-h-screen min-w-0 max-w-full flex-col overflow-x-clip bg-bg font-sans text-ink">
@@ -67,7 +69,7 @@ export function Layout() {
                 {item.label}
               </NavLink>
             ))}
-            {user ? (
+            {!onAdmin && (user ? (
               <span className="ml-2 inline-flex items-center gap-2 rounded border border-line px-2.5 py-1.5 text-sm">
                 {av ? <img src={av} alt="" className="size-6 rounded-full object-cover" /> : null}
                 <span className="max-w-28 truncate font-medium">{user.discordName}</span>
@@ -79,13 +81,12 @@ export function Layout() {
               <a href={discordLoginUrl(location.pathname)} className="ml-2 inline-flex items-center gap-1.5 rounded border border-neon/60 px-3 py-1.5 text-sm font-medium text-neon transition-colors hover:bg-neon/10">
                 <LogIn aria-hidden className="h-4 w-4" /> 用 Discord 登入
               </a>
-            )}
-            <Link
-              to="/admin"
-              className="ml-2 inline-flex items-center gap-1.5 rounded border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-neon hover:text-neon"
-            >
-              <ShieldCheck aria-hidden className="h-4 w-4" /> 管理員登入
-            </Link>
+            ))}
+            {canAdmin && !onAdmin ? (
+              <Link to="/admin" className="ml-2 inline-flex items-center gap-1.5 rounded border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-neon hover:text-neon">
+                <ShieldCheck aria-hidden className="h-4 w-4" /> 後台
+              </Link>
+            ) : null}
           </nav>
 
           <Button
@@ -121,6 +122,7 @@ export function Layout() {
                   </NavLink>
                 </li>
               ))}
+              {!onAdmin ? (
               <li className="mt-2 border-t border-line pt-3">
                 {user ? (
                   <div className="flex items-center justify-center gap-2 rounded border border-line px-3 py-3 text-base">
@@ -136,15 +138,14 @@ export function Layout() {
                   </a>
                 )}
               </li>
+              ) : null}
+              {canAdmin && !onAdmin ? (
               <li className="mt-2">
-                <Link
-                  to="/admin"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center justify-center gap-2 rounded border border-line px-3 py-3 text-base text-muted transition-colors hover:border-neon hover:text-neon"
-                >
-                  <ShieldCheck aria-hidden className="h-4 w-4" /> 管理員登入
+                <Link to="/admin" onClick={() => setOpen(false)} className="flex items-center justify-center gap-2 rounded border border-line px-3 py-3 text-base text-muted transition-colors hover:border-neon hover:text-neon">
+                  <ShieldCheck aria-hidden className="h-4 w-4" /> 後台
                 </Link>
               </li>
+              ) : null}
             </ul>
           </nav>
         ) : null}
@@ -164,9 +165,7 @@ export function Layout() {
           </p>
           <p className="flex items-center gap-4 font-mono text-xs">
             <span>© {new Date().getFullYear()} {config.code ?? 'VDR'} · Official Website</span>
-            <Link to="/admin" className="text-muted transition-colors hover:text-neon">
-              管理員登入
-            </Link>
+            {canAdmin ? <Link to="/admin" className="text-muted transition-colors hover:text-neon">後台</Link> : null}
           </p>
         </div>
       </footer>
