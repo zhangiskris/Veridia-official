@@ -273,10 +273,10 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
       ]);
       if (!alive) return;
       if (qrRef.current) {
-        await QRCode.toCanvas(qrRef.current, permit, { width: 480, margin: 2, errorCorrectionLevel: 'Q' });
+        await QRCode.toCanvas(qrRef.current, permit, { width: 480, margin: 2, errorCorrectionLevel: 'Q', color: { dark: '#000000ff', light: '#00000000' } });
       }
       if (barRef.current) {
-        JsBarcode(barRef.current, permit, { format: 'CODE128', width: 3, height: 140, fontSize: 36, margin: 16, displayValue: true });
+        JsBarcode(barRef.current, permit, { format: 'CODE128', width: 3, height: 140, fontSize: 36, margin: 16, displayValue: true, background: 'transparent', lineColor: '#000000' });
       }
     })().catch(() => undefined);
     return () => { alive = false; };
@@ -292,7 +292,7 @@ function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: 
     <Modal title={`專屬條碼：${record.name}`} onClose={onClose}>
       <p className="text-sm leading-relaxed text-muted">
         居留證號 <span className="font-mono text-ink">{permit}</span>。兩種條碼內容都是證號本身，
-        下載後貼到居留證上，前台「入境狀態查詢」上傳圖片即可自動辨識。
+        下載的是去背透明 PNG，貼到居留證上，前台「入境狀態查詢」上傳圖片即可自動辨識。
       </p>
       <div className="mt-5 flex flex-col items-center gap-6">
         <div className="flex flex-col items-center gap-2">
