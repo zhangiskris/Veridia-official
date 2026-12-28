@@ -50,6 +50,7 @@ import {
 } from '../components/admin/FormTabs';
 import { ErrorNote } from '../components/admin/fields';
 import { TravelersTab } from '../components/admin/TravelersTab';
+import { UsersTab } from '../components/admin/UsersTab';
 import { LoginCard } from '../components/admin/LoginCard';
 
 const PERMISSION_LABELS: Record<string, string> = {
@@ -102,6 +103,14 @@ const TABS: AdminTab[] = [
     permission: 'all',
     icon: Stamp,
     description: '管理員專屬的入境旅客名單。',
+    adminOnly: true,
+  },
+  {
+    id: 'users',
+    label: 'Discord 登入用戶',
+    permission: 'all',
+    icon: Users,
+    description: '已透過 Discord 帳號登入官網的人。',
     adminOnly: true,
   },
   {
@@ -328,6 +337,8 @@ export function AdminPage() {
               <SubmissionsTab />
             ) : activeTab.id === 'travelers' && user.role === 'admin' ? (
               <TravelersTab />
+            ) : activeTab.id === 'users' && user.role === 'admin' ? (
+              <UsersTab />
             ) : activeTab.id === 'form-design' ? (
               <FormDesignerTab />
             ) : activeTab.id === 'wiki' ? (

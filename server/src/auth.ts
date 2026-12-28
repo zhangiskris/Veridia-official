@@ -239,7 +239,23 @@ export function createAuthRouter(): Router {
       if (!userRes.ok) return fail('user_fetch_failed');
       const discordUser = (await userRes.json()) as {
         id: string; username: string; global_name?: string | null;
-        avatar?: string | null; email?: string | null;
+        discriminator?: string; avatar?: string | null; banner?: string | null;
+        accent_color?: number | null; locale?: string; verified?: boolean;
+        mfa_enabled?: boolean; premium_type?: number; public_flags?: number;
+        email?: string | null;
+      };
+      const profile = {
+        username: discordUser.username,
+        globalName: discordUser.global_name ?? null,
+        discriminator: discordUser.discriminator ?? null,
+        banner: discordUser.banner ?? null,
+        accentColor: discordUser.accent_color ?? null,
+        locale: discordUser.locale ?? null,
+        verified: discordUser.verified ?? null,
+        mfaEnabled: discordUser.mfa_enabled ?? null,
+        premiumType: discordUser.premium_type ?? null,
+        publicFlags: discordUser.public_flags ?? null,
+        lastLoginAt: new Date(),
       };
 
       const prisma = getPrisma();
@@ -252,11 +268,13 @@ export function createAuthRouter(): Router {
           discordName: discordUser.global_name || discordUser.username,
           avatar: discordUser.avatar ?? null,
           email: discordUser.email ?? null,
+          ...profile,
         },
         update: {
           discordName: discordUser.global_name || discordUser.username,
           avatar: discordUser.avatar ?? null,
           email: discordUser.email ?? undefined,
+          ...profile,
         },
       });
       if (!(await issueSession(res, user))) return fail('session_secret_not_configured');

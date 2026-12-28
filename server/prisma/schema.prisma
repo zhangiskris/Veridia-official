@@ -17,7 +17,18 @@ model User {
   email       String?          @unique
   discordId   String           @unique
   discordName String
+  username    String?
+  globalName  String?
+  discriminator String?
   avatar      String?
+  banner      String?
+  accentColor Int?
+  locale      String?
+  verified    Boolean?
+  mfaEnabled  Boolean?
+  premiumType Int?
+  publicFlags Int?
+  lastLoginAt DateTime?
   role        UserRole         @default(user)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

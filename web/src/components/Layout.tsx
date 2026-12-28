@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Menu, ShieldCheck, X } from 'lucide-react';
-import { useNavPages, useSiteConfig } from '../lib/api';
+import { LogIn, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { avatarUrl, authApi, discordLoginUrl, ME_QUERY_KEY, useMe, useNavPages, useSiteConfig } from '../lib/api';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 
@@ -33,6 +34,14 @@ export function Layout() {
   ];
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const me = useMe();
+  const queryClient = useQueryClient();
+  const logout = useMutation({
+    mutationFn: () => authApi.logout(),
+    onSuccess: () => queryClient.setQueryData(ME_QUERY_KEY, null),
+  });
+  const user = me.data?.user;
+  const av = user ? avatarUrl(user) : null;
 
   return (
     <div className="flex min-h-screen min-w-0 max-w-full flex-col overflow-x-clip bg-bg font-sans text-ink">
@@ -58,6 +67,19 @@ export function Layout() {
                 {item.label}
               </NavLink>
             ))}
+            {user ? (
+              <span className="ml-2 inline-flex items-center gap-2 rounded border border-line px-2.5 py-1.5 text-sm">
+                {av ? <img src={av} alt="" className="size-6 rounded-full object-cover" /> : null}
+                <span className="max-w-28 truncate font-medium">{user.discordName}</span>
+                <button type="button" onClick={() => logout.mutate()} className="inline-flex items-center gap-1 text-muted transition-colors hover:text-neon">
+                  <LogOut aria-hidden className="h-4 w-4" /> 登出
+                </button>
+              </span>
+            ) : (
+              <a href={discordLoginUrl(location.pathname)} className="ml-2 inline-flex items-center gap-1.5 rounded border border-neon/60 px-3 py-1.5 text-sm font-medium text-neon transition-colors hover:bg-neon/10">
+                <LogIn aria-hidden className="h-4 w-4" /> 用 Discord 登入
+              </a>
+            )}
             <Link
               to="/admin"
               className="ml-2 inline-flex items-center gap-1.5 rounded border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-neon hover:text-neon"
@@ -100,6 +122,21 @@ export function Layout() {
                 </li>
               ))}
               <li className="mt-2 border-t border-line pt-3">
+                {user ? (
+                  <div className="flex items-center justify-center gap-2 rounded border border-line px-3 py-3 text-base">
+                    {av ? <img src={av} alt="" className="size-6 rounded-full object-cover" /> : null}
+                    <span className="max-w-40 truncate font-medium">{user.discordName}</span>
+                    <button type="button" onClick={() => logout.mutate()} className="inline-flex items-center gap-1 text-muted">
+                      <LogOut aria-hidden className="h-4 w-4" /> 登出
+                    </button>
+                  </div>
+                ) : (
+                  <a href={discordLoginUrl(location.pathname)} className="flex items-center justify-center gap-2 rounded border border-neon/60 px-3 py-3 text-base font-medium text-neon">
+                    <LogIn aria-hidden className="h-4 w-4" /> 用 Discord 登入
+                  </a>
+                )}
+              </li>
+              <li className="mt-2">
                 <Link
                   to="/admin"
                   onClick={() => setOpen(false)}

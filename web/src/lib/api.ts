@@ -335,6 +335,15 @@ export const authApi = {
   logout: () => adminFetch<unknown>('/api/auth/logout', { method: 'POST' }),
 };
 
+export function useAdminUsers(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: async () => asList<AdminUser>(await adminFetch('/api/admin/users')),
+    enabled,
+    retry: false,
+  });
+}
+
 export const ADMIN_ANNOUNCEMENTS_QUERY_KEY = ['admin', 'announcements'] as const;
 
 export function useAdminAnnouncements(enabled = true) {

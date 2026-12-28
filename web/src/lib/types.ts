@@ -98,6 +98,21 @@ export interface AdminUser {
   avatar?: string | null;
   email?: string | null;
   role?: string | null;
+  username?: string | null;
+  globalName?: string | null;
+  discriminator?: string | null;
+  banner?: string | null;
+  accentColor?: number | null;
+  locale?: string | null;
+  verified?: boolean | null;
+  mfaEnabled?: boolean | null;
+  premiumType?: number | null;
+  publicFlags?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+  lastLoginAt?: string | null;
+  _count?: { submissions: number };
+  travelerRecord?: { id: string; name: string; residencePermitNo?: string | null; status: string } | null;
 }
 
 export interface MeResponse {
