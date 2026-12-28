@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, Loader2, LogIn, LogOut, Pencil, Plus, Search, Stamp, Trash2, Unlink } from 'lucide-react';
+import { Barcode, Download, Link2, Loader2, LogIn, LogOut, Pencil, Plus, Search, Stamp, Trash2, Unlink } from 'lucide-react';
 import { adminSubmissionsApi, adminTravelersApi, avatarUrl, errorMessage } from '../../lib/api';
 import type { TravelerRecord } from '../../lib/types';
 import { cn } from '../../lib/utils';
@@ -258,6 +258,60 @@ function TravelerForm({
   );
 }
 
+
+/** 專屬條碼產生器：依居留證號生成 QR Code 與 Code 128 條碼，可下載 PNG 貼到居留證上。 */
+function PermitBarcodes({ record, onClose }: { record: TravelerRecord; onClose: () => void }) {
+  const qrRef = useRef<HTMLCanvasElement>(null);
+  const barRef = useRef<HTMLCanvasElement>(null);
+  const permit = record.residencePermitNo ?? '';
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [{ default: QRCode }, { default: JsBarcode }] = await Promise.all([
+        import('qrcode'),
+        import('jsbarcode'),
+      ]);
+      if (!alive) return;
+      if (qrRef.current) {
+        await QRCode.toCanvas(qrRef.current, permit, { width: 480, margin: 2, errorCorrectionLevel: 'Q' });
+      }
+      if (barRef.current) {
+        JsBarcode(barRef.current, permit, { format: 'CODE128', width: 3, height: 140, fontSize: 36, margin: 16, displayValue: true });
+      }
+    })().catch(() => undefined);
+    return () => { alive = false; };
+  }, [permit]);
+  const download = (canvas: HTMLCanvasElement | null, suffix: string) => {
+    if (!canvas) return;
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `${permit}-${suffix}.png`;
+    a.click();
+  };
+  return (
+    <Modal title={`專屬條碼：${record.name}`} onClose={onClose}>
+      <p className="text-sm leading-relaxed text-muted">
+        居留證號 <span className="font-mono text-ink">{permit}</span>。兩種條碼內容都是證號本身，
+        下載後貼到居留證上，前台「入境狀態查詢」上傳圖片即可自動辨識。
+      </p>
+      <div className="mt-5 flex flex-col items-center gap-6">
+        <div className="flex flex-col items-center gap-2">
+          <canvas ref={qrRef} className="h-44 w-44 rounded bg-white p-1" aria-label="QR Code" />
+          <Button variant="outline" size="sm" onClick={() => download(qrRef.current, 'qr')}>
+            <Download className="size-4" aria-hidden /> 下載 QR Code PNG
+          </Button>
+        </div>
+        <div className="flex w-full flex-col items-center gap-2">
+          <canvas ref={barRef} className="max-w-full rounded bg-white" aria-label="Code 128 條碼" />
+          <Button variant="outline" size="sm" onClick={() => download(barRef.current, 'code128')}>
+            <Download className="size-4" aria-hidden /> 下載 Code 128 PNG
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function TravelersTab() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>('已入境');
@@ -268,6 +322,7 @@ export function TravelersTab() {
   const [deleting, setDeleting] = useState<TravelerRecord | null>(null);
   const [importing, setImporting] = useState(false);
   const [binding, setBinding] = useState<TravelerRecord | null>(null);
+  const [barcodes, setBarcodes] = useState<TravelerRecord | null>(null);
   const [bindQuery, setBindQuery] = useState('');
 
   const list = useQuery({ queryKey: QUERY_KEY, queryFn: adminTravelersApi.list });
@@ -538,6 +593,12 @@ export function TravelersTab() {
                       綁定帳號
                     </Button>
                   )}
+                  {r.residencePermitNo ? (
+                    <Button variant="outline" size="sm" className="w-full lg:w-auto" onClick={() => setBarcodes(r)}>
+                      <Barcode className="size-4" aria-hidden />
+                      專屬條碼
+                    </Button>
+                  ) : null}
                   <Button variant="outline" size="sm" className="w-full lg:w-auto" onClick={() => setEditing(r)}>
                     <Pencil className="size-4" aria-hidden />
                     編輯
@@ -553,6 +614,7 @@ export function TravelersTab() {
         </div>
       )}
 
+      {barcodes ? <PermitBarcodes record={barcodes} onClose={() => setBarcodes(null)} /> : null}
       {creating ? (
         <Modal title="手動新增旅客" onClose={() => setCreating(false)}>
           <TravelerForm
