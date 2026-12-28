@@ -149,7 +149,7 @@ function PermitLookup() {
         }}
       >
         <div className="flex flex-1 items-stretch">
-          <span className="flex items-center rounded-l-md border border-r-0 border-line bg-white/[0.04] px-3 font-mono text-sm text-muted">
+          <span className="flex items-center shrink-0 whitespace-nowrap rounded-l-md border border-r-0 border-line bg-white/[0.04] px-3 font-mono text-sm text-muted">
             VDR-D
           </span>
           <input
