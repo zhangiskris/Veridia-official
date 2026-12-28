@@ -70,7 +70,7 @@ export function UsersTab() {
                       <div>Discord 帳號建立：{accountCreated(u.discordId)}</div>
                       <div>首次登入官網：{fmt(u.createdAt)}</div>
                       <div>最後登入：{fmt(u.lastLoginAt)}</div>
-                      <div>語言：{u.locale ?? '—'} · {u.premiumType == null ? 'Nitro —' : PREMIUM[u.premiumType] ?? `Nitro 類型 ${u.premiumType}`}</div>
+                      <div>語言：{u.locale ?? '—'} · {u.premiumType == null ? 'Nitro —' : u.premiumType === 0 && u.banner ? '目前無 Nitro（橫幅為到期後保留）' : PREMIUM[u.premiumType] ?? `Nitro 類型 ${u.premiumType}`}</div>
                       <div>申請表單：{u._count?.submissions ?? 0} 筆</div>
                       <div>旅客綁定：{u.travelerRecord ? `${u.travelerRecord.name}（${u.travelerRecord.residencePermitNo ?? '無證號'}，${u.travelerRecord.status}）` : '未綁定'}</div>
                     </dl>
