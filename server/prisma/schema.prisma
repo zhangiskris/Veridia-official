@@ -34,6 +34,7 @@ model User {
   updatedAt   DateTime         @updatedAt
   submissions FormSubmission[]
   travelerRecord TravelerRecord?
+  citizenRecord CitizenRecord?
 }
 
 model DiscordRole {
@@ -241,6 +242,45 @@ model TravelerRecord {
 
   @@index([status, entryDate])
   @@index([sourceSubmissionId])
+}
+
+model CitizenRecord {
+  id                 String            @id @default(cuid())
+  name               String
+  discordHandle      String?
+  discordId          String?
+  // Multiple nationalities separated by 、
+  nationality        String?
+  note               String?
+  // Fixed ID card number: VDR-C + 9 digits.
+  idCardNo           String?           @unique
+  // Status values: 有效 | 已作廢
+  idCardStatus       String            @default("有效")
+  idVerifyToken      String?
+  boundUserId        String?           @unique
+  boundUser          User?             @relation(fields: [boundUserId], references: [id], onDelete: SetNull)
+  passports          CitizenPassport[]
+  createdByDiscordId String
+  createdByName      String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+}
+
+model CitizenPassport {
+  id          String        @id @default(cuid())
+  citizenId   String
+  citizen     CitizenRecord @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  // Pure random 9 digits (fits the MRZ passport-number field, no prefix).
+  passportNo  String        @unique
+  verifyToken String?
+  // Status values: 有效 | 已作廢
+  status      String        @default("有效")
+  issuedAt    DateTime      @default(now())
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([citizenId, status])
 }
 
 model AuditLog {

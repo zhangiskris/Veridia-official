@@ -292,6 +292,20 @@ export function createAuthRouter(): Router {
           }
         }
       } catch { /* auto-bind must never block login */ }
+      // Same pre-binding for citizen records.
+      try {
+        const alreadyCitizen = await prisma.citizenRecord.findUnique({ where: { boundUserId: user.id } });
+        if (!alreadyCitizen) {
+          const pendingCitizen = await prisma.citizenRecord.findFirst({
+            where: { discordId: user.discordId, boundUserId: null },
+            orderBy: { createdAt: 'asc' },
+          });
+          if (pendingCitizen) {
+            await prisma.citizenRecord.update({ where: { id: pendingCitizen.id }, data: { boundUserId: user.id } });
+            await logAudit(prisma, user.discordId, 'citizen.auto_bind', 'CitizenRecord', pendingCitizen.id);
+          }
+        }
+      } catch { /* auto-bind must never block login */ }
       if (!(await issueSession(res, user))) return fail('session_secret_not_configured');
       await logAudit(prisma, user.discordId, 'auth.login.oauth', 'User', user.id);
       res.redirect(`${webOrigin()}${returnTo ?? '/admin'}`);

@@ -387,3 +387,55 @@ export interface MyTravelerStatus {
     exitDate?: string | null;
   } | null;
 }
+
+export interface CitizenPassport {
+  id: string;
+  citizenId: string;
+  passportNo: string;
+  status: string;
+  issuedAt: string;
+  revokedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CitizenRecord {
+  id: string;
+  name: string;
+  discordHandle?: string | null;
+  discordId?: string | null;
+  nationality?: string | null;
+  note?: string | null;
+  idCardNo?: string | null;
+  idCardStatus?: string;
+  boundUserId?: string | null;
+  boundUser?: BoundUser | null;
+  passports: CitizenPassport[];
+  createdByDiscordId: string;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CitizenBindableUser extends BoundUser {
+  citizenRecord?: { id: string; name: string } | null;
+}
+
+export interface CitizenStatusLookup {
+  found: boolean;
+  kind?: 'id' | 'passport';
+  status?: string;
+  verified?: boolean;
+  tokenChecked?: boolean;
+  name?: string;
+  nationality?: string | null;
+  issuedAt?: string;
+  revokedAt?: string | null;
+  fullName?: string;
+  discordHandle?: string | null;
+  discordId?: string | null;
+  note?: string | null;
+  idCardNo?: string | null;
+  passportNo?: string | null;
+  boundUser?: TravelerStatusLookup['boundUser'];
+}

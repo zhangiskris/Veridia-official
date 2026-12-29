@@ -393,6 +393,9 @@ import type {
   NationalSymbolFull,
   SiteConfigFull,
   BindableUser,
+  CitizenBindableUser,
+  CitizenRecord,
+  CitizenStatusLookup,
   MyTravelerStatus,
   TravelerRecord,
   TravelerStatusLookup,
@@ -646,4 +649,69 @@ export const travelerStatusApi = {
       jsonInit('POST', { residencePermitNo, ...(verifyToken ? { verifyToken } : {}) }),
     ),
   mine: () => adminFetch<MyTravelerStatus>('/api/my-traveler-status'),
+};
+
+/** 國民資料歸檔 (admin role only on the server). */
+export const adminCitizensApi = {
+  list: async (): Promise<CitizenRecord[]> =>
+    asList<CitizenRecord>(await adminFetch('/api/admin/citizens')),
+  create: (body: Record<string, unknown>) =>
+    adminFetch<CitizenRecord>('/api/admin/citizens', jsonInit('POST', body)),
+  update: (id: string, body: Record<string, unknown>) =>
+    adminFetch<CitizenRecord>(
+      `/api/admin/citizens/${encodeURIComponent(id)}`,
+      jsonInit('PUT', body),
+    ),
+  remove: (id: string) =>
+    adminFetch<{ ok: boolean }>(`/api/admin/citizens/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  generateNumber: (kind: 'id' | 'passport') =>
+    adminFetch<{ kind: string; number: string }>(
+      `/api/admin/citizens/generate-number?kind=${kind}`,
+    ),
+  setIdCardStatus: (id: string, status: string) =>
+    adminFetch<CitizenRecord>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/id-card-status`,
+      jsonInit('PATCH', { status }),
+    ),
+  setPassportStatus: (id: string, status: string, passportId?: string) =>
+    adminFetch<CitizenRecord>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/passport/status`,
+      jsonInit('PATCH', { status, ...(passportId ? { passportId } : {}) }),
+    ),
+  reissuePassport: (id: string, passportNo?: string) =>
+    adminFetch<CitizenRecord>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/passport/reissue`,
+      jsonInit('POST', passportNo ? { passportNo } : {}),
+    ),
+  barcodeToken: (id: string, kind: 'id' | 'passport') =>
+    adminFetch<{ kind: string; number: string; qrContent: string }>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/barcode-token?kind=${kind}`,
+    ),
+  rotateBarcodeToken: (id: string, kind: 'id' | 'passport') =>
+    adminFetch<{ kind: string; number: string; qrContent: string }>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/barcode-token/rotate?kind=${kind}`,
+      jsonInit('POST', {}),
+    ),
+  bindableUsers: async (): Promise<CitizenBindableUser[]> =>
+    asList<CitizenBindableUser>(await adminFetch('/api/admin/citizens/bindable-users')),
+  bind: (id: string, userId: string) =>
+    adminFetch<CitizenRecord>(
+      `/api/admin/citizens/${encodeURIComponent(id)}/bind`,
+      jsonInit('PUT', { userId }),
+    ),
+  unbind: (id: string) =>
+    adminFetch<CitizenRecord>(`/api/admin/citizens/${encodeURIComponent(id)}/bind`, {
+      method: 'DELETE',
+    }),
+};
+
+/** 前端國民證件查驗：身分證號 / 護照號查詢（遮罩）/ 掃碼 Token 全過給完整卡。 */
+export const citizenStatusApi = {
+  lookup: (number: string, verifyToken?: string) =>
+    adminFetch<CitizenStatusLookup>(
+      '/api/citizen-status',
+      jsonInit('POST', { number, ...(verifyToken ? { verifyToken } : {}) }),
+    ),
 };

@@ -51,6 +51,7 @@ import {
 import { ErrorNote } from '../components/admin/fields';
 import { TravelersTab } from '../components/admin/TravelersTab';
 import { UsersTab } from '../components/admin/UsersTab';
+import { CitizensTab } from '../components/admin/CitizensTab';
 import { LoginCard } from '../components/admin/LoginCard';
 
 const PERMISSION_LABELS: Record<string, string> = {
@@ -103,6 +104,14 @@ const TABS: AdminTab[] = [
     permission: 'all',
     icon: Stamp,
     description: '管理員專屬的入境旅客名單。',
+    adminOnly: true,
+  },
+  {
+    id: 'citizens',
+    label: '國民資料歸檔',
+    permission: 'all',
+    icon: ShieldAlert,
+    description: '管理員專屬的國民名單、身分證與護照核發。',
     adminOnly: true,
   },
   {
@@ -337,6 +346,8 @@ export function AdminPage() {
               <SubmissionsTab />
             ) : activeTab.id === 'travelers' && user.role === 'admin' ? (
               <TravelersTab />
+            ) : activeTab.id === 'citizens' && user.role === 'admin' ? (
+              <CitizensTab />
             ) : activeTab.id === 'users' && user.role === 'admin' ? (
               <UsersTab />
             ) : activeTab.id === 'form-design' ? (
